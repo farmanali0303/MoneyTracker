@@ -13,6 +13,10 @@
         <a href="/pb/dashboard">Dashboard</a>
         <a href="/pb/statements">Statements</a>
         <a href="/pb/templates">Templates</a>
+        <a href="/auth/profile">Profile</a>
+        {% if current_user.is_global_admin %}
+        <a href="/auth/admin/users" class="active">Admin</a>
+        {% endif %}
         <a href="/logout">Logout</a>
     </div>
     <div class="container">

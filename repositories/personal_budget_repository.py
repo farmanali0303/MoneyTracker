@@ -681,6 +681,7 @@ def get_bank_transactions_summary(
 
 def get_bank_analytics_summary(
     conn: sqlite3.Connection,
+    user_id: int,
     statement_id: Optional[int] = None,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
@@ -688,10 +689,10 @@ def get_bank_analytics_summary(
     search: Optional[str] = None,
 ) -> dict[str, Any]:
     """
-    Compute comprehensive KPI summary and breakdown for bank transactions.
+    Compute comprehensive KPI summary and breakdown for bank transactions for a user.
     """
-    clauses: list[str] = []
-    params: list[Any] = []
+    clauses: list[str] = ["user_id = ?"]
+    params: list[Any] = [user_id]
 
     if statement_id is not None:
         clauses.append("statement_id = ?")
@@ -714,7 +715,7 @@ def get_bank_analytics_summary(
         clauses.append("(name LIKE ? OR notes LIKE ? OR description LIKE ? OR category LIKE ?)")
         params.extend([search_like, search_like, search_like, search_like])
 
-    where_sql = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    where_sql = "WHERE " + " AND ".join(clauses)
 
     # Aggregate KPI figures
     summary_row = conn.execute(

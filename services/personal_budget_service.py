@@ -1188,7 +1188,7 @@ def import_bank_statement(
     # statement record — it would be an empty, misleading entry.
     # -----------------------------------------------------------------------
     if inserted == 0:
-        repo.delete_bank_statement(conn, statement_id)
+        repo.delete_bank_statement(conn, user_id, statement_id)
         return (
             False,
             (
@@ -1280,30 +1280,30 @@ def import_bank_statement(
     return True, msg, result_data
 
 
-def get_bank_statements(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """List all imported statements."""
-    return repo.list_bank_statements(conn)
+def get_bank_statements(conn: sqlite3.Connection, user_id: int) -> list[dict[str, Any]]:
+    """List all imported statements for a user."""
+    return repo.list_bank_statements(conn, user_id)
 
 
 def get_bank_statement(
-    conn: sqlite3.Connection, statement_id: int
+    conn: sqlite3.Connection, user_id: int, statement_id: int
 ) -> Optional[dict[str, Any]]:
-    """Fetch statement metadata by ID."""
-    return repo.get_bank_statement(conn, statement_id)
+    """Fetch statement metadata by ID for a user."""
+    return repo.get_bank_statement(conn, user_id, statement_id)
 
 
 def delete_bank_statement(
-    conn: sqlite3.Connection, statement_id: int
+    conn: sqlite3.Connection, user_id: int, statement_id: int
 ) -> Tuple[bool, str]:
-    """Delete a bank statement and all its transactions."""
-    deleted = repo.delete_bank_statement(conn, statement_id)
+    """Delete a bank statement and all its transactions for a user."""
+    deleted = repo.delete_bank_statement(conn, user_id, statement_id)
     if deleted:
         return True, "Statement and associated transactions deleted successfully"
     return False, "Statement not found"
 
 
 def get_bank_transactions(
-    conn: sqlite3.Connection,
+    conn: sqlite3.Connection, user_id: int,
     statement_id: Optional[int] = None,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
@@ -1313,9 +1313,10 @@ def get_bank_transactions(
     limit: int = 500,
     offset: int = 0,
 ) -> list[dict[str, Any]]:
-    """Query bank transactions with filters."""
+    """Query bank transactions for a user with filters."""
     return repo.list_bank_transactions(
         conn,
+        user_id,
         statement_id=statement_id,
         start_date=start_date,
         end_date=end_date,
@@ -1328,7 +1329,7 @@ def get_bank_transactions(
 
 
 def get_bank_transactions_summary(
-    conn: sqlite3.Connection,
+    conn: sqlite3.Connection, user_id: int,
     statement_id: Optional[int] = None,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
@@ -1336,9 +1337,10 @@ def get_bank_transactions_summary(
     tx_flow: Optional[str] = None,
     search: Optional[str] = None,
 ) -> dict[str, Any]:
-    """Calculate aggregate summary totals for filtered bank transactions."""
+    """Calculate aggregate summary totals for filtered bank transactions for a user."""
     return repo.get_bank_transactions_summary(
         conn,
+        user_id,
         statement_id=statement_id,
         start_date=start_date,
         end_date=end_date,
@@ -1350,15 +1352,17 @@ def get_bank_transactions_summary(
 
 def get_bank_analytics(
     conn: sqlite3.Connection,
+    user_id: int,
     statement_id: Optional[int] = None,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     category: Optional[str] = None,
     search: Optional[str] = None,
 ) -> dict[str, Any]:
-    """Calculate KPI totals, category breakdowns, and top merchants."""
+    """Calculate KPI totals, category breakdowns, and top merchants for a user."""
     return repo.get_bank_analytics_summary(
         conn,
+        user_id=user_id,
         statement_id=statement_id,
         start_date=start_date,
         end_date=end_date,
@@ -1367,7 +1371,7 @@ def get_bank_analytics(
     )
 
 
-def get_bank_categories(conn: sqlite3.Connection) -> list[str]:
-    """List distinct categories from bank transactions."""
-    return repo.list_bank_categories(conn)
+def get_bank_categories(conn: sqlite3.Connection, user_id: int) -> list[str]:
+    """List distinct categories from bank transactions for a user."""
+    return repo.list_bank_categories(conn, user_id)
 

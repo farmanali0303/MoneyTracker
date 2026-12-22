@@ -1,0 +1,937 @@
+{% extends "pb_base.html" %}
+{% block title %}Bank Statements & Analytics{% endblock %}
+
+{% block content %}
+<div class="pb-wrapper">
+
+  <!-- Page Header -->
+  <div class="pb-page-header">
+    <div>
+      <h1>Bank Statements</h1>
+      <p class="muted">Upload CSV bank statements, analyse cashflow, and explore category breakdowns.</p>
+    </div>
+    <div class="pb-header-nav">
+      <a href="/pb/dashboard" class="btn btn-secondary">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px; margin-right:6px;"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+        Monthly View
+      </a>
+      <a href="/pb/templates-page" class="btn btn-secondary">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px; margin-right:6px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+        Recurring Templates ({{ templates_count }})
+      </a>
+      <a href="/pb/statements" class="btn btn-primary active">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px; margin-right:6px;"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>
+        Bank Statements
+      </a>
+    </div>
+  </div>
+
+  <!-- Upload Section -->
+  <section class="card" style="margin-top: 16px;">
+    <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
+      <h3 style="margin:0; font-size:17px;">
+        <i class="bi bi-upload me-1"></i> Upload Statement
+      </h3>
+      <span class="badge badge-count" id="stmtCount">{{ statements|length }} uploaded</span>
+    </div>
+    <div class="card-body">
+      <div id="uploadZone" class="stmt-upload-zone" onclick="document.getElementById('stmtFileInput').click()" ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event)">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="opacity:.5; margin-bottom:10px;"><polyline points="16 16 12 12 8 16"></polyline><line x1="12" y1="12" x2="12" y2="21"></line><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"></path></svg>
+        <p style="margin:0; font-weight:600;">Drag &amp; drop your statement file here, or <span style="color:var(--accent,#6366f1); text-decoration:underline; cursor:pointer;">browse</span></p>
+        <p class="muted" style="margin:4px 0 0 0; font-size:13px;">Supported: Monzo (CSV), Monzo Flex (CSV), American Express (PDF), Lloyds Bank (PDF) &nbsp;|&nbsp; More banks coming soon</p>
+      </div>
+      <input type="file" id="stmtFileInput" accept=".csv,.pdf" style="display:none;" onchange="onFileSelected(this)">
+
+      <!-- Upload Form (hidden until file selected) -->
+      <div id="uploadForm" style="display:none; margin-top:14px;">
+        <div style="display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap;">
+          <div style="flex:1; min-width:180px;">
+            <label class="form-label" style="font-size:13px; font-weight:600;">Bank / Provider</label>
+            <select id="bankSelect" class="form-select" style="height:38px;">
+              <option value="auto">🔍 Auto-detect (by file type)</option>
+              <option value="amex">💳 American Express (Amex PDF)</option>
+              <option value="lloyds">🟢 Lloyds Bank (PDF)</option>
+              <option value="monzo">🟠 Monzo (CSV)</option>
+              <option value="monzo_flex">🟣 Monzo Flex (CSV)</option>
+            </select>
+          </div>
+          <div style="flex:2; min-width:200px;">
+            <label class="form-label" style="font-size:13px; font-weight:600;">Account Name (optional)</label>
+            <input type="text" id="accountNameInput" class="form-input" placeholder="e.g. Monzo Personal" style="height:38px; padding: 0 10px;">
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-primary" onclick="submitUpload()">
+              <i class="bi bi-upload me-1"></i> Upload
+            </button>
+            <button type="button" class="btn btn-secondary" onclick="cancelUpload()">Cancel</button>
+          </div>
+        </div>
+        <p id="selectedFileName" class="muted" style="margin:8px 0 0 0; font-size:13px;"></p>
+      </div>
+
+      <div id="uploadMsg" style="margin-top:10px; display:none;"></div>
+    </div>
+  </section>
+
+  <!-- Financial Position & Debts Overview Panel -->
+  <section class="card" style="margin-top:16px; border: 1px solid rgba(99,102,241,0.25); background: linear-gradient(180deg, rgba(30,41,59,0.7) 0%, rgba(15,23,42,0.8) 100%);">
+    <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; border-bottom: 1px solid rgba(255,255,255,0.08);">
+      <h3 style="margin:0; font-size:16px; font-weight:700; display:flex; align-items:center; gap:8px;">
+        <span>⚖️</span> Financial Position &amp; Debt Overview
+      </h3>
+      <span class="badge" style="background:rgba(99,102,241,0.2); color:#a5b4fc; font-size:12px;">
+        Assets vs. Liabilities
+      </span>
+    </div>
+    <div class="card-body">
+      <!-- 3 Primary Position Cards -->
+      <div class="stats-grid pb-stats-grid" style="margin:0; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));">
+        
+        <!-- Total Cash Available (Assets) -->
+        <div class="stat pb-stat-card" style="border-left: 4px solid #38bdf8; background: rgba(56,189,248,0.06);">
+          <div class="k" style="color:#38bdf8; font-weight:600; display:flex; align-items:center; gap:6px;">
+            <span>🏦</span> Total Cash Available
+          </div>
+          <div class="v" id="posCashAvail" style="color:#38bdf8; font-size:26px; font-weight:800; margin:6px 0;">
+            £{{ "{:,.2f}".format(analytics.total_cash_available if analytics.total_cash_available is defined else 0.0) }}
+          </div>
+          <div class="s muted" style="font-size:12px;">Liquid Bank Assets (Monzo, Lloyds Bank, Checking)</div>
+        </div>
+
+        <!-- Total Credit Card Balance Owed (Liabilities / Debts) -->
+        <div class="stat pb-stat-card" style="border-left: 4px solid #f87171; background: rgba(248,113,113,0.06);">
+          <div class="k" style="color:#f87171; font-weight:600; display:flex; align-items:center; gap:6px;">
+            <span>💳</span> Total Credit Card Debt Owed
+          </div>
+          <div class="v" id="posDebtOwed" style="color:#f87171; font-size:26px; font-weight:800; margin:6px 0;">
+            £{{ "{:,.2f}".format(analytics.total_debt_owed if analytics.total_debt_owed is defined else 0.0) }}
+          </div>
+          <div class="s muted" style="font-size:12px;">Credit Card Liabilities (Amex)</div>
+        </div>
+
+        <!-- Net Liquid Position -->
+        <div class="stat pb-stat-card" style="border-left: 4px solid {% if (analytics.net_liquid_position or 0.0) >= 0 %}#4ade80{% else %}#fbbf24{% endif %}; background: rgba(255,255,255,0.03);">
+          <div class="k" style="color:{% if (analytics.net_liquid_position or 0.0) >= 0 %}#4ade80{% else %}#fbbf24{% endif %}; font-weight:600; display:flex; align-items:center; gap:6px;">
+            <span>⚖️</span> Net Liquid Position
+          </div>
+          <div class="v" id="posNetLiquid" style="color:{% if (analytics.net_liquid_position or 0.0) >= 0 %}#4ade80{% else %}#fbbf24{% endif %}; font-size:26px; font-weight:800; margin:6px 0;">
+            £{{ "{:,.2f}".format(analytics.net_liquid_position if analytics.net_liquid_position is defined else 0.0) }}
+          </div>
+          <div class="s muted" style="font-size:12px;">Cash Available minus Debts Owed</div>
+        </div>
+
+      </div>
+
+      <!-- Per-Account / Per-Card Breakdown Cards -->
+      <div style="margin-top:16px; padding-top:14px; border-top: 1px dashed rgba(255,255,255,0.08);" id="accountsBreakdownContainer">
+        <div style="font-size:13px; font-weight:600; margin-bottom:12px; color:var(--muted,#9ca3af);">
+          Individual Accounts &amp; Cards:
+        </div>
+        <div style="display:flex; gap:12px; flex-wrap:wrap;" id="accountsPills">
+          {% if analytics.accounts_breakdown %}
+            {% for acc in analytics.accounts_breakdown %}
+            {% set is_asset = acc.account_type == 'Asset' %}
+            <div style="
+              flex: 1 1 200px; max-width:280px;
+              border-radius:10px;
+              border: 1px solid {% if is_asset %}rgba(56,189,248,0.25){% else %}rgba(248,113,113,0.25){% endif %};
+              border-left: 4px solid {% if is_asset %}#38bdf8{% else %}#f87171{% endif %};
+              background: {% if is_asset %}rgba(56,189,248,0.06){% else %}rgba(248,113,113,0.06){% endif %};
+              padding: 12px 14px;">
+              <div style="display:flex; align-items:center; gap:7px; font-size:13px; font-weight:600; color:{% if is_asset %}#38bdf8{% else %}#f87171{% endif %}; margin-bottom:6px;">
+                <span style="font-size:16px;">{{ acc.icon }}</span>
+                <span>{{ acc.display_name }}</span>
+                <span class="badge" style="margin-left:auto; font-size:10px; padding:2px 6px; background:{% if is_asset %}rgba(56,189,248,0.15); color:#38bdf8;{% else %}rgba(248,113,113,0.15); color:#f87171;{% endif %}">
+                  {% if is_asset %}Asset{% else %}Liability{% endif %}
+                </span>
+              </div>
+              <div style="font-size:22px; font-weight:800; color:{% if is_asset %}#38bdf8{% else %}#f87171{% endif %};">
+                £{{ "{:,.2f}".format(acc.balance) }}
+              </div>
+              <div class="muted" style="font-size:11px; margin-top:4px;">{{ acc.tx_count }} transactions</div>
+            </div>
+            {% endfor %}
+          {% else %}
+            <span class="muted" style="font-size:13px;">No account data imported yet.</span>
+          {% endif %}
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- Cashflow Summary Cards -->
+  <div class="stats-grid pb-stats-grid" style="margin-top:16px;" id="kpiCards">
+    <div class="stat pb-stat-card pb-accent-in">
+      <div class="k" style="color:#4ade80;">Total Money In</div>
+      <div class="v" style="color:#4ade80;" id="kpiTotalIn">
+        £{{ "{:,.2f}".format(analytics.total_in) }}
+      </div>
+      <div class="s muted" id="kpiInCount">{{ analytics.in_count }} transactions</div>
+    </div>
+
+    <div class="stat pb-stat-card pb-accent-out">
+      <div class="k" style="color:#f87171;">Total Money Out</div>
+      <div class="v" style="color:#f87171;" id="kpiTotalOut">
+        £{{ "{:,.2f}".format(analytics.total_out) }}
+      </div>
+      <div class="s muted" id="kpiOutCount">{{ analytics.out_count }} transactions</div>
+    </div>
+
+    <div class="stat pb-stat-card {% if analytics.net_flow >= 0 %}pb-net-pos{% else %}pb-net-neg{% endif %}">
+      <div class="k">Net Cashflow</div>
+      <div class="v {% if analytics.net_flow >= 0 %}text-green{% else %}text-red{% endif %}" id="kpiNetFlow">
+        £{{ "{:,.2f}".format(analytics.net_flow) }}
+      </div>
+      <div class="s muted">Money In minus Out</div>
+    </div>
+
+    <div class="stat pb-stat-card">
+      <div class="k">Transactions</div>
+      <div class="v" id="kpiTxCount">{{ analytics.tx_count }}</div>
+      <div class="s muted" id="kpiDateRange">
+        {% if analytics.earliest_date and analytics.latest_date %}
+          {{ analytics.earliest_date }} → {{ analytics.latest_date }}
+        {% else %}
+          No data yet
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Breakdown Row: Categories + Top Merchants + Top Income -->
+  <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:16px; margin-top:16px;" class="stmt-breakdown-grid">
+
+    <!-- Category Breakdown -->
+    <section class="card">
+      <div class="card-header">
+        <h3 style="margin:0; font-size:15px;">💸 Spending by Category</h3>
+      </div>
+      <div class="card-body" style="padding:0;" id="categoryBreakdown">
+        {% if analytics.categories %}
+          {% for cat in analytics.categories %}
+          <div class="stmt-breakdown-row">
+            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+              <span style="font-size:16px;">{{ cat.emoji or '📦' }}</span>
+              <span style="font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ cat.category }}</span>
+            </div>
+            <div style="text-align:right; flex-shrink:0;">
+              <div style="font-size:13px; font-weight:700; color:#f87171;">£{{ "{:,.2f}".format(cat.total_spent) }}</div>
+              <div class="muted" style="font-size:11px;">{{ cat.count }} tx · {{ cat.percentage }}%</div>
+            </div>
+          </div>
+          <div class="stmt-progress-bar-wrap">
+            <div class="stmt-progress-bar" style="width:{{ cat.percentage }}%;"></div>
+          </div>
+          {% endfor %}
+        {% else %}
+          <div class="stmt-empty-state">No spending data yet</div>
+        {% endif %}
+      </div>
+    </section>
+
+    <!-- Top Merchants -->
+    <section class="card">
+      <div class="card-header">
+        <h3 style="margin:0; font-size:15px;">🏪 Top Merchants</h3>
+      </div>
+      <div class="card-body" style="padding:0;" id="topMerchants">
+        {% if analytics.top_merchants %}
+          {% for m in analytics.top_merchants %}
+          <div class="stmt-breakdown-row">
+            <div style="min-width:0;">
+              <div style="font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                {{ m.emoji or '' }} {{ m.name }}
+              </div>
+              <div class="muted" style="font-size:11px;">{{ m.category }}</div>
+            </div>
+            <div style="text-align:right; flex-shrink:0;">
+              <div style="font-size:13px; font-weight:700; color:#f87171;">£{{ "{:,.2f}".format(m.total_spent) }}</div>
+              <div class="muted" style="font-size:11px;">{{ m.count }} tx</div>
+            </div>
+          </div>
+          {% endfor %}
+        {% else %}
+          <div class="stmt-empty-state">No merchant data yet</div>
+        {% endif %}
+      </div>
+    </section>
+
+    <!-- Top Income Sources -->
+    <section class="card">
+      <div class="card-header">
+        <h3 style="margin:0; font-size:15px;">📥 Top Income Sources</h3>
+      </div>
+      <div class="card-body" style="padding:0;" id="topIncome">
+        {% if analytics.top_income %}
+          {% for src in analytics.top_income %}
+          <div class="stmt-breakdown-row">
+            <div style="min-width:0;">
+              <div style="font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ src.name }}</div>
+              <div class="muted" style="font-size:11px;">{{ src.category }}</div>
+            </div>
+            <div style="text-align:right; flex-shrink:0;">
+              <div style="font-size:13px; font-weight:700; color:#4ade80;">£{{ "{:,.2f}".format(src.total_received) }}</div>
+              <div class="muted" style="font-size:11px;">{{ src.count }} tx</div>
+            </div>
+          </div>
+          {% endfor %}
+        {% else %}
+          <div class="stmt-empty-state">No income data yet</div>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+
+  <!-- Uploaded Statements History -->
+  <section class="card" style="margin-top:16px;">
+    <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
+      <h3 style="margin:0; font-size:17px;"><i class="bi bi-archive me-1"></i> Uploaded Statements</h3>
+      <span class="badge badge-count" id="stmtCountBadge">{{ statements|length }}</span>
+    </div>
+    <div class="card-body" style="padding:0;" id="statementsTable">
+      {% if statements %}
+      <div class="table-wrap">
+        <table class="table pb-table">
+          <thead>
+            <tr>
+              <th>Bank</th>
+              <th>Account</th>
+              <th>File</th>
+              <th>Date Range</th>
+              <th style="text-align:right;">Transactions</th>
+              <th style="text-align:right; color:#4ade80;">Money In</th>
+              <th style="text-align:right; color:#f87171;">Money Out</th>
+              <th style="text-align:right;">Net Flow</th>
+              <th>Uploaded</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in statements %}
+            <tr data-stmt-id="{{ s.id }}" class="stmt-row" onclick="loadStatement({{ s.id }})">
+              <td>
+                <span class="badge" style="background:rgba(99,102,241,.15); color:#818cf8; font-size:12px;">
+                  {% if s.bank_name == 'monzo' %}🟠 Monzo
+                  {% elif s.bank_name == 'monzo_flex' %}🟣 Monzo Flex
+                  {% elif s.bank_name == 'amex' %}💳 American Express
+                  {% elif s.bank_name == 'lloyds' %}🟢 Lloyds Bank
+                  {% else %}🏦 {{ s.bank_name|replace('_',' ')|title }}{% endif %}
+                </span>
+              </td>
+              <td style="font-size:13px;">{{ s.account_name or '—' }}</td>
+              <td style="font-size:12px; color:var(--muted,#9ca3af); max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ s.filename }}</td>
+              <td style="font-size:12px;">
+                {% if s.start_date and s.end_date %}
+                  {{ s.start_date }} → {{ s.end_date }}
+                {% else %}—{% endif %}
+              </td>
+              <td style="text-align:right; font-size:13px;">{{ s.transaction_count }}</td>
+              <td style="text-align:right; color:#4ade80; font-size:13px; font-weight:600;">£{{ "{:,.2f}".format(s.total_money_in) }}</td>
+              <td style="text-align:right; color:#f87171; font-size:13px; font-weight:600;">£{{ "{:,.2f}".format(s.total_money_out) }}</td>
+              <td style="text-align:right; font-size:13px; font-weight:700;" class="{% if s.net_flow >= 0 %}text-green{% else %}text-red{% endif %}">
+                £{{ "{:,.2f}".format(s.net_flow) }}
+              </td>
+              <td style="font-size:12px; color:var(--muted,#9ca3af);">{{ s.created_at[:10] }}</td>
+              <td>
+                <button class="btn btn-sm btn-danger" onclick="event.stopPropagation(); deleteStatement({{ s.id }}, this)">
+                  <i class="bi bi-trash"></i>
+                </button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="stmt-empty-state" style="padding:40px 20px; text-align:center;">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" style="opacity:.3; margin-bottom:12px;"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>
+        <p style="margin:0; font-size:15px; font-weight:600;">No statements uploaded yet</p>
+        <p class="muted" style="margin:6px 0 0 0; font-size:13px;">Upload a Monzo CSV above to get started.</p>
+      </div>
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- Transactions Explorer -->
+  <section class="card" style="margin-top:16px;">
+    <div class="card-header d-flex justify-between align-center flex-wrap gap-10">
+      <div class="d-flex align-center gap-10">
+        <h3 class="m-0" style="font-size:17px;"><i class="bi bi-list-ul me-1"></i> Transactions</h3>
+        <span class="badge badge-count" id="txCountBadge">{{ analytics.tx_count }}</span>
+      </div>
+      <div class="tx-filters d-flex align-center gap-8">
+        <!-- Filters -->
+        <select id="txFlowFilter" class="form-select form-select-sm" onchange="onTxFilterChange()">
+          <option value="">All</option>
+          <option value="IN">💚 Money In</option>
+          <option value="OUT">🔴 Money Out</option>
+        </select>
+        <select id="txCategoryFilter" class="form-select form-select-sm" onchange="onTxFilterChange()">
+          <option value="">All Categories</option>
+          {% for cat in categories %}
+          <option value="{{ cat }}">{{ cat }}</option>
+          {% endfor %}
+        </select>
+        <select id="txStmtFilter" class="form-select form-select-sm" onchange="onTxFilterChange()">
+          <option value="">All Statements</option>
+          {% for s in statements %}
+          <option value="{{ s.id }}">
+            {% if s.bank_name == 'monzo' %}🟠 Monzo{% elif s.bank_name == 'monzo_flex' %}🟣 Monzo Flex{% elif s.bank_name == 'amex' %}💳 Amex{% elif s.bank_name == 'lloyds' %}🟢 Lloyds Bank{% else %}🏦 {{ s.bank_name|replace('_',' ')|title }}{% endif %} – {{ s.start_date or s.created_at[:10] }}
+          </option>
+          {% endfor %}
+        </select>
+        <input type="text" id="txSearch" class="form-input form-input-sm" placeholder="Search name / notes…" oninput="debounceSearch()">
+      </div>
+    </div>
+    <div class="card-body" style="padding:0;">
+      <div id="txTableWrap">
+        <div class="stmt-empty-state" style="padding:30px 20px; text-align:center;">
+          <p class="muted" style="margin:0; font-size:13px;">Loading transactions…</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</div><!-- /.pb-wrapper -->
+
+<!-- ================================================================
+     JavaScript
+================================================================ -->
+<script>
+let selectedFile = null;
+let _searchTimer = null;
+let _activeStmtId = null;
+let _txCurrentPage = 1;
+let _txPageSize = 25;
+
+/* ---- Upload Zone ---- */
+function onDragOver(e) {
+  e.preventDefault();
+  document.getElementById('uploadZone').classList.add('dragover');
+}
+function onDragLeave(e) {
+  document.getElementById('uploadZone').classList.remove('dragover');
+}
+function onDrop(e) {
+  e.preventDefault();
+  document.getElementById('uploadZone').classList.remove('dragover');
+  const files = e.dataTransfer.files;
+  if (files.length > 0) setFile(files[0]);
+}
+function onFileSelected(input) {
+  if (input.files.length > 0) setFile(input.files[0]);
+}
+function setFile(f) {
+  selectedFile = f;
+  document.getElementById('uploadForm').style.display = 'block';
+  document.getElementById('selectedFileName').textContent = '📎 ' + f.name + ' (' + (f.size / 1024).toFixed(1) + ' KB)';
+  document.getElementById('uploadMsg').style.display = 'none';
+
+  const bankSelect = document.getElementById('bankSelect');
+  const accountInput = document.getElementById('accountNameInput');
+  const isPdf = f.name.toLowerCase().endsWith('.pdf');
+  const isCsv = f.name.toLowerCase().endsWith('.csv');
+
+  if (isPdf) {
+    const lowerName = f.name.toLowerCase();
+    if (lowerName.includes('lloyds')) {
+      bankSelect.value = 'lloyds';
+      if (!accountInput.value) {
+        accountInput.placeholder = 'e.g. Lloyds Classic';
+      }
+    } else if (lowerName.includes('amex') || lowerName.includes('american')) {
+      bankSelect.value = 'amex';
+      if (!accountInput.value) {
+        accountInput.placeholder = 'e.g. Amex Cashback / Platinum';
+      }
+    } else {
+      bankSelect.value = 'auto';
+      if (!accountInput.value) {
+        accountInput.placeholder = 'Auto-detected from PDF';
+      }
+    }
+  } else if (isCsv) {
+    if (bankSelect.value === 'amex' || bankSelect.value === 'lloyds') {
+      bankSelect.value = 'monzo';
+    }
+    if (!accountInput.value) {
+      accountInput.placeholder = 'e.g. Monzo Personal';
+    }
+  }
+}
+function cancelUpload() {
+  selectedFile = null;
+  document.getElementById('uploadForm').style.display = 'none';
+  document.getElementById('stmtFileInput').value = '';
+  document.getElementById('selectedFileName').textContent = '';
+}
+
+function showMsg(html, isError) {
+  const el = document.getElementById('uploadMsg');
+  el.style.display = 'block';
+  el.innerHTML = `<div style="padding:10px 14px; border-radius:8px; font-size:13px;
+    background:${isError ? 'rgba(248,113,113,.12)' : 'rgba(74,222,128,.12)'};
+    color:${isError ? '#f87171' : '#4ade80'}; border:1px solid ${isError ? 'rgba(248,113,113,.3)' : 'rgba(74,222,128,.3)'};">
+    ${html}
+  </div>`;
+}
+
+async function submitUpload() {
+  if (!selectedFile) return;
+  const bank = document.getElementById('bankSelect').value;
+  const account = document.getElementById('accountNameInput').value.trim();
+  const fd = new FormData();
+  fd.append('statement_file', selectedFile);
+  fd.append('bank_name', bank);
+  if (account) fd.append('account_name', account);
+
+  const btn = document.querySelector('#uploadForm .btn-primary');
+  btn.disabled = true;
+  btn.innerHTML = '<i class="bi bi-hourglass-split me-1"></i> Uploading…';
+
+  try {
+    const resp = await fetch('/pb/api/statements/upload', { method: 'POST', body: fd });
+    const json = await resp.json();
+    const d = json.data || {};
+
+    if (json.ok) {
+      // Build detail line
+      let detail = `${d.inserted_count} inserted`;
+      if (d.skipped_duplicates > 0) detail += ` · ${d.skipped_duplicates} exact duplicates skipped`;
+      if (d.earliest_date) detail += ` · ${d.earliest_date} → ${d.latest_date}`;
+      if (d.total_money_in != null) detail += ` · £${d.total_money_in.toFixed(2)} in · £${d.total_money_out.toFixed(2)} out`;
+
+      // Overlap warning block
+      let overlapHtml = '';
+      if (d.overlap_warnings && d.overlap_warnings.length > 0) {
+        const ovList = d.overlap_warnings.map(o =>
+          `<li style="margin:2px 0;">📄 <strong>${esc(o.filename)}</strong> &nbsp;(${o.start_date} → ${o.end_date}, ${o.transaction_count} tx)</li>`
+        ).join('');
+        overlapHtml = `
+          <div style="margin-top:10px; padding:10px 14px; border-radius:8px; font-size:13px;
+            background:rgba(251,191,36,.1); color:#fbbf24; border:1px solid rgba(251,191,36,.3);">
+            ⚠️ <strong>Overlapping date range detected</strong> — the following previously imported
+            statement(s) cover the same period. If those files contained different transactions
+            (not just re-exports), some amounts may be counted twice in the analytics.
+            Review and delete any redundant statements below.
+            <ul style="margin:6px 0 0 0; padding-left:18px;">${ovList}</ul>
+          </div>`;
+      }
+
+      const el = document.getElementById('uploadMsg');
+      el.style.display = 'block';
+      el.innerHTML = `
+        <div style="padding:10px 14px; border-radius:8px; font-size:13px;
+          background:rgba(74,222,128,.12); color:#4ade80; border:1px solid rgba(74,222,128,.3);">
+          ✅ <strong>${json.message}</strong><br>
+          <span style="opacity:.8; font-size:12px;">${detail}</span>
+        </div>
+        ${overlapHtml}`;
+
+      cancelUpload();
+      setTimeout(() => location.reload(), d.overlap_warnings && d.overlap_warnings.length ? 3000 : 1500);
+
+    } else {
+      // all_duplicates gets a specific styled message (not a red error — it's expected behaviour)
+      if (d.all_duplicates) {
+        showMsg(
+          `⚠️ <strong>Nothing imported — all transactions already exist.</strong><br>
+          <span style="opacity:.8; font-size:12px;">
+            ${d.total_parsed} transactions parsed · all ${d.skipped_duplicates} were exact duplicates
+            (${d.earliest_date} → ${d.latest_date}).
+            No duplicate entries were created.
+          </span>`,
+          false   // amber-style but reuse the green box; it's not an error
+        );
+      } else {
+        showMsg('❌ ' + (json.error || json.message || 'Upload failed'), true);
+      }
+      cancelUpload();
+    }
+  } catch(e) {
+    showMsg('❌ Network error: ' + e.message, true);
+  }
+
+  btn.disabled = false;
+  btn.innerHTML = '<i class="bi bi-upload me-1"></i> Upload';
+}
+
+/* ---- Delete Statement ---- */
+async function deleteStatement(id, btn) {
+  if (!confirm('Delete this statement and ALL its transactions? This cannot be undone.')) return;
+  btn.disabled = true;
+  try {
+    const resp = await fetch('/pb/api/statements/' + id, { method: 'DELETE' });
+    const json = await resp.json();
+    if (json.ok) {
+      location.reload();
+    } else {
+      alert('Delete failed: ' + (json.message || 'Unknown error'));
+      btn.disabled = false;
+    }
+  } catch(e) {
+    alert('Network error: ' + e.message);
+    btn.disabled = false;
+  }
+}
+
+/* ---- Load Statement (highlight row, reload analytics + transactions) ---- */
+function loadStatement(id) {
+  _activeStmtId = (_activeStmtId === id) ? null : id;
+  document.querySelectorAll('.stmt-row').forEach(r => r.classList.remove('active'));
+  if (_activeStmtId) {
+    const row = document.querySelector(`[data-stmt-id="${id}"]`);
+    if (row) row.classList.add('active');
+  }
+  _txCurrentPage = 1;
+  loadAnalytics();
+  loadTransactions();
+}
+
+/* ---- Analytics ---- */
+async function loadAnalytics() {
+  const params = new URLSearchParams();
+  if (_activeStmtId) params.set('statement_id', _activeStmtId);
+  try {
+    const resp = await fetch('/pb/api/bank-analytics?' + params.toString());
+    const json = await resp.json();
+    if (!json.ok) return;
+    const a = json.analytics;
+    document.getElementById('kpiTotalIn').textContent = '£' + a.total_in.toLocaleString('en-GB', {minimumFractionDigits:2, maximumFractionDigits:2});
+    document.getElementById('kpiInCount').textContent = a.in_count + ' transactions';
+    document.getElementById('kpiTotalOut').textContent = '£' + a.total_out.toLocaleString('en-GB', {minimumFractionDigits:2, maximumFractionDigits:2});
+    document.getElementById('kpiOutCount').textContent = a.out_count + ' transactions';
+    const netEl = document.getElementById('kpiNetFlow');
+    netEl.textContent = '£' + a.net_flow.toLocaleString('en-GB', {minimumFractionDigits:2, maximumFractionDigits:2});
+    netEl.className = a.net_flow >= 0 ? 'v text-green' : 'v text-red';
+    document.getElementById('kpiTxCount').textContent = a.tx_count;
+    document.getElementById('kpiDateRange').textContent = (a.earliest_date && a.latest_date) ? a.earliest_date + ' → ' + a.latest_date : 'No data';
+
+    // Update Financial Position & Debts
+    const cashEl = document.getElementById('posCashAvail');
+    if (cashEl) {
+      cashEl.textContent = '£' + (a.total_cash_available || 0).toLocaleString('en-GB', {minimumFractionDigits:2, maximumFractionDigits:2});
+    }
+    const debtEl = document.getElementById('posDebtOwed');
+    if (debtEl) {
+      debtEl.textContent = '£' + (a.total_debt_owed || 0).toLocaleString('en-GB', {minimumFractionDigits:2, maximumFractionDigits:2});
+    }
+    const netLiqEl = document.getElementById('posNetLiquid');
+    if (netLiqEl) {
+      const netLiq = a.net_liquid_position || 0;
+      netLiqEl.textContent = '£' + netLiq.toLocaleString('en-GB', {minimumFractionDigits:2, maximumFractionDigits:2});
+      netLiqEl.style.color = netLiq >= 0 ? '#4ade80' : '#fbbf24';
+    }
+    renderAccountCards(a.accounts_breakdown);
+
+    renderCategories(a.categories, a.total_out);
+    renderMerchants(a.top_merchants);
+    renderIncome(a.top_income);
+  } catch(e) { console.error('Analytics error', e); }
+}
+
+function renderAccountCards(accounts) {
+  const container = document.getElementById('accountsPills');
+  if (!container) return;
+  if (!accounts || accounts.length === 0) {
+    container.innerHTML = '<span class="muted" style="font-size:13px;">No account data imported yet.</span>';
+    return;
+  }
+  container.innerHTML = accounts.map(acc => {
+    const isAsset = acc.account_type === 'Asset';
+    const color   = isAsset ? '#38bdf8' : '#f87171';
+    const bgRgba  = isAsset ? 'rgba(56,189,248,0.06)' : 'rgba(248,113,113,0.06)';
+    const bdrRgba = isAsset ? 'rgba(56,189,248,0.25)' : 'rgba(248,113,113,0.25)';
+    const badgeBg = isAsset ? 'rgba(56,189,248,0.15)' : 'rgba(248,113,113,0.15)';
+    const label   = isAsset ? 'Asset' : 'Liability';
+    const bal     = (acc.balance || 0).toLocaleString('en-GB', {minimumFractionDigits:2, maximumFractionDigits:2});
+    return `
+    <div style="flex:1 1 200px; max-width:280px; border-radius:10px; border:1px solid ${bdrRgba}; border-left:4px solid ${color}; background:${bgRgba}; padding:12px 14px;">
+      <div style="display:flex; align-items:center; gap:7px; font-size:13px; font-weight:600; color:${color}; margin-bottom:6px;">
+        <span style="font-size:16px;">${esc(acc.icon || '🏦')}</span>
+        <span>${esc(acc.display_name)}</span>
+        <span class="badge" style="margin-left:auto; font-size:10px; padding:2px 6px; background:${badgeBg}; color:${color};">${label}</span>
+      </div>
+      <div style="font-size:22px; font-weight:800; color:${color};">£${bal}</div>
+      <div class="muted" style="font-size:11px; margin-top:4px;">${acc.tx_count || 0} transactions</div>
+    </div>`;
+  }).join('');
+}
+
+function renderCategories(cats, totalOut) {
+  const el = document.getElementById('categoryBreakdown');
+  if (!cats || cats.length === 0) { el.innerHTML = '<div class="stmt-empty-state">No spending data</div>'; return; }
+  el.innerHTML = cats.map(c => `
+    <div class="stmt-breakdown-row">
+      <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+        <span style="font-size:16px;">${c.emoji || '📦'}</span>
+        <span style="font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(c.category)}</span>
+      </div>
+      <div style="text-align:right;flex-shrink:0;">
+        <div style="font-size:13px;font-weight:700;color:#f87171;">£${c.total_spent.toFixed(2)}</div>
+        <div class="muted" style="font-size:11px;">${c.count} tx · ${c.percentage}%</div>
+      </div>
+    </div>
+    <div class="stmt-progress-bar-wrap"><div class="stmt-progress-bar" style="width:${c.percentage}%;"></div></div>
+  `).join('');
+}
+
+function renderMerchants(merchants) {
+  const el = document.getElementById('topMerchants');
+  if (!merchants || merchants.length === 0) { el.innerHTML = '<div class="stmt-empty-state">No merchant data</div>'; return; }
+  el.innerHTML = merchants.map(m => `
+    <div class="stmt-breakdown-row">
+      <div style="min-width:0;">
+        <div style="font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(m.emoji||'')} ${esc(m.name)}</div>
+        <div class="muted" style="font-size:11px;">${esc(m.category)}</div>
+      </div>
+      <div style="text-align:right;flex-shrink:0;">
+        <div style="font-size:13px;font-weight:700;color:#f87171;">£${m.total_spent.toFixed(2)}</div>
+        <div class="muted" style="font-size:11px;">${m.count} tx</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderIncome(sources) {
+  const el = document.getElementById('topIncome');
+  if (!sources || sources.length === 0) { el.innerHTML = '<div class="stmt-empty-state">No income data</div>'; return; }
+  el.innerHTML = sources.map(s => `
+    <div class="stmt-breakdown-row">
+      <div style="min-width:0;">
+        <div style="font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(s.name)}</div>
+        <div class="muted" style="font-size:11px;">${esc(s.category)}</div>
+      </div>
+      <div style="text-align:right;flex-shrink:0;">
+        <div style="font-size:13px;font-weight:700;color:#4ade80;">£${s.total_received.toFixed(2)}</div>
+        <div class="muted" style="font-size:11px;">${s.count} tx</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+/* ---- Transactions & Pagination ---- */
+function onTxFilterChange() {
+  _txCurrentPage = 1;
+  loadTransactions();
+}
+
+function debounceSearch() {
+  clearTimeout(_searchTimer);
+  _searchTimer = setTimeout(() => {
+    _txCurrentPage = 1;
+    loadTransactions();
+  }, 380);
+}
+
+function changeTxPage(p) {
+  _txCurrentPage = p;
+  loadTransactions();
+}
+
+function changeTxPageSize(sz) {
+  _txPageSize = parseInt(sz, 10) || 25;
+  _txCurrentPage = 1;
+  loadTransactions();
+}
+
+function renderPaginationButtons(curPage, totalPages) {
+  if (totalPages <= 1) return '';
+  const pages = [];
+  if (totalPages <= 7) {
+    for (let i = 1; i <= totalPages; i++) pages.push(i);
+  } else {
+    if (curPage <= 4) {
+      pages.push(1, 2, 3, 4, 5, '...', totalPages);
+    } else if (curPage >= totalPages - 3) {
+      pages.push(1, '...', totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages);
+    } else {
+      pages.push(1, '...', curPage - 1, curPage, curPage + 1, '...', totalPages);
+    }
+  }
+
+  return pages.map(p => {
+    if (p === '...') {
+      return '<span style="padding:0 4px; color:var(--muted,#9ca3af); font-size:12px;">…</span>';
+    }
+    const isActive = (p === curPage);
+    const cls = isActive ? 'btn btn-sm btn-primary stmt-pagination-btn' : 'btn btn-sm btn-secondary stmt-pagination-btn';
+    const style = isActive ? 'font-weight:700;' : '';
+    return `<button type="button" class="${cls}" style="${style}" onclick="changeTxPage(${p})">${p}</button>`;
+  }).join('');
+}
+
+async function loadTransactions() {
+  const params = new URLSearchParams();
+  if (_activeStmtId) params.set('statement_id', _activeStmtId);
+  const flow = document.getElementById('txFlowFilter').value;
+  const cat  = document.getElementById('txCategoryFilter').value;
+  const stmt = document.getElementById('txStmtFilter').value;
+  const srch = document.getElementById('txSearch').value.trim();
+  if (flow) params.set('tx_flow', flow);
+  if (cat)  params.set('category', cat);
+  if (stmt && !_activeStmtId) params.set('statement_id', stmt);
+  if (srch) params.set('search', srch);
+  params.set('page', _txCurrentPage);
+  params.set('limit', _txPageSize);
+
+  const wrap = document.getElementById('txTableWrap');
+  wrap.innerHTML = '<div class="stmt-empty-state" style="padding:30px;"><p class="muted" style="margin:0;">Loading transactions…</p></div>';
+
+  try {
+    const resp = await fetch('/pb/api/bank-transactions?' + params.toString());
+    const json = await resp.json();
+    if (!json.ok) { wrap.innerHTML = '<div class="stmt-empty-state">Failed to load transactions</div>'; return; }
+    
+    const txs = json.transactions || [];
+    const totalCount = (json.total_count !== undefined) ? json.total_count : txs.length;
+    const totalPages = json.total_pages || 1;
+    const curPage = json.page || _txCurrentPage;
+    _txCurrentPage = curPage;
+
+    const summary = json.summary || {
+      total_count: totalCount,
+      total_in: txs.reduce((acc, t) => acc + (t.money_in || 0), 0),
+      total_out: txs.reduce((acc, t) => acc + (t.money_out || 0), 0),
+      net_flow: txs.reduce((acc, t) => acc + (t.amount || 0), 0),
+    };
+
+    document.getElementById('txCountBadge').textContent = totalCount;
+
+    if (totalCount === 0) {
+      wrap.innerHTML = '<div class="stmt-empty-state" style="padding:30px;">No transactions match your filters.</div>';
+      return;
+    }
+
+    const startItem = totalCount > 0 ? ((curPage - 1) * _txPageSize + 1) : 0;
+    const endItem   = Math.min(curPage * _txPageSize, totalCount);
+
+    const hasFilters = Boolean(flow || cat || (stmt && !_activeStmtId) || _activeStmtId || srch);
+    const filterDesc = srch ? `search "${esc(srch)}"` : (hasFilters ? 'filtered results' : 'all results');
+
+    // Page subtotals
+    const pageIn  = txs.reduce((acc, t) => acc + (t.money_in || 0), 0);
+    const pageOut = txs.reduce((acc, t) => acc + (t.money_out || 0), 0);
+    const pageNet = txs.reduce((acc, t) => acc + (t.amount || 0), 0);
+
+    const pageButtonsHtml = renderPaginationButtons(curPage, totalPages);
+
+    wrap.innerHTML = `
+      <div class="table-wrap">
+        <table class="table pb-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Time</th>
+              <th>Type</th>
+              <th>Name</th>
+              <th>Category</th>
+              <th style="text-align:right; color:#4ade80;">Money In</th>
+              <th style="text-align:right; color:#f87171;">Money Out</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${txs.map(t => `
+              <tr>
+                <td style="font-size:12px; white-space:nowrap;">${esc(t.transaction_date)}</td>
+                <td style="font-size:12px; color:var(--muted,#9ca3af);">${esc(t.transaction_time||'')}</td>
+                <td style="font-size:12px;">${esc(t.type||'')}</td>
+                <td style="font-size:13px; font-weight:600; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${esc(t.name||'')}">
+                  ${t.emoji ? `<span>${esc(t.emoji)}</span> ` : ''}${esc(t.name||'')}
+                </td>
+                <td style="font-size:12px;">${t.category ? `<span style="background:rgba(99,102,241,.12);color:#818cf8;padding:2px 7px;border-radius:20px;font-size:11px;">${esc(t.category)}</span>` : ''}</td>
+                <td style="text-align:right;">${t.money_in > 0 ? `<span class="tx-in">£${t.money_in.toFixed(2)}</span>` : '<span class="muted">—</span>'}</td>
+                <td style="text-align:right;">${t.money_out > 0 ? `<span class="tx-out">£${t.money_out.toFixed(2)}</span>` : '<span class="muted">—</span>'}</td>
+                <td style="font-size:12px; color:var(--muted,#9ca3af); max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${esc(t.notes||'')}">
+                  ${esc(t.notes||'')}
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+          <tfoot>
+            ${totalPages > 1 ? `
+            <tr style="background: rgba(255,255,255,0.02); font-size: 12px; color: var(--muted,#9ca3af); border-top: 1px dashed rgba(255,255,255,0.1);">
+              <td colspan="5" style="padding: 7px 14px;">
+                Page ${curPage} Subtotal (${txs.length} item${txs.length === 1 ? '' : 's'})
+              </td>
+              <td style="text-align:right; color:#4ade80; font-weight:600; padding: 7px 14px;">
+                £${pageIn.toLocaleString('en-GB', {minimumFractionDigits:2, maximumFractionDigits:2})}
+              </td>
+              <td style="text-align:right; color:#f87171; font-weight:600; padding: 7px 14px;">
+                £${pageOut.toLocaleString('en-GB', {minimumFractionDigits:2, maximumFractionDigits:2})}
+              </td>
+              <td style="padding: 7px 14px; font-weight:600;" class="${pageNet >= 0 ? 'text-green' : 'text-red'}">
+                Net: £${pageNet.toLocaleString('en-GB', {minimumFractionDigits:2, maximumFractionDigits:2})}
+              </td>
+            </tr>
+            ` : ''}
+            <!-- Summary Row for Search / Filter Totals -->
+            <tr class="tx-summary-row" style="background: rgba(99,102,241,0.09); border-top: 2px solid rgba(99,102,241,0.3); font-weight: 700;">
+              <td colspan="5" style="padding: 10px 14px;">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <span style="font-size:15px;">📊</span>
+                  <span style="font-size:13px; color:var(--text,#f9fafb);">
+                    Totals for ${filterDesc} (<strong>${summary.total_count}</strong> tx)
+                  </span>
+                  ${hasFilters ? `<span class="badge" style="background:rgba(99,102,241,0.25); color:#a5b4fc; font-size:10px; padding:2px 6px;">Active Filters</span>` : ''}
+                </div>
+              </td>
+              <td style="text-align:right; color:#4ade80; font-size:14px; font-weight:800; padding: 10px 14px; white-space:nowrap;">
+                £${summary.total_in.toLocaleString('en-GB', {minimumFractionDigits:2, maximumFractionDigits:2})}
+              </td>
+              <td style="text-align:right; color:#f87171; font-size:14px; font-weight:800; padding: 10px 14px; white-space:nowrap;">
+                £${summary.total_out.toLocaleString('en-GB', {minimumFractionDigits:2, maximumFractionDigits:2})}
+              </td>
+              <td style="padding: 10px 14px; font-size:13px; font-weight:800; white-space:nowrap;" class="${summary.net_flow >= 0 ? 'text-green' : 'text-red'}">
+                Net: £${summary.net_flow.toLocaleString('en-GB', {minimumFractionDigits:2, maximumFractionDigits:2})}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <!-- Pagination Toolbar -->
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 16px; border-top:1px solid rgba(255,255,255,0.08); flex-wrap:wrap; gap:10px; background:rgba(255,255,255,0.01);">
+        <div style="font-size:13px; color:var(--muted,#9ca3af);">
+          Showing <strong>${startItem}</strong>–<strong>${endItem}</strong> of <strong>${totalCount}</strong> transactions
+          ${totalPages > 1 ? `· Page <strong>${curPage}</strong> of <strong>${totalPages}</strong>` : ''}
+        </div>
+
+        <div style="display:flex; align-items:center; gap:4px;">
+          <button type="button" class="btn btn-sm btn-secondary stmt-pagination-btn" onclick="changeTxPage(1)" ${curPage <= 1 ? 'disabled style="opacity:0.4;cursor:not-allowed;"' : ''} title="First page">«</button>
+          <button type="button" class="btn btn-sm btn-secondary stmt-pagination-btn" onclick="changeTxPage(${curPage - 1})" ${curPage <= 1 ? 'disabled style="opacity:0.4;cursor:not-allowed;"' : ''} title="Previous page">‹ Prev</button>
+          ${pageButtonsHtml}
+          <button type="button" class="btn btn-sm btn-secondary stmt-pagination-btn" onclick="changeTxPage(${curPage + 1})" ${curPage >= totalPages ? 'disabled style="opacity:0.4;cursor:not-allowed;"' : ''} title="Next page">Next ›</button>
+          <button type="button" class="btn btn-sm btn-secondary stmt-pagination-btn" onclick="changeTxPage(${totalPages})" ${curPage >= totalPages ? 'disabled style="opacity:0.4;cursor:not-allowed;"' : ''} title="Last page">»</button>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:6px;">
+          <span style="font-size:12px; color:var(--muted,#9ca3af);">Per page:</span>
+          <select class="form-select" style="height:30px; font-size:12px; padding:0 6px; width:auto;" onchange="changeTxPageSize(this.value)">
+            <option value="25" ${_txPageSize === 25 ? 'selected' : ''}>25</option>
+            <option value="50" ${_txPageSize === 50 ? 'selected' : ''}>50</option>
+            <option value="100" ${_txPageSize === 100 ? 'selected' : ''}>100</option>
+            <option value="250" ${_txPageSize === 250 ? 'selected' : ''}>250</option>
+          </select>
+        </div>
+      </div>
+    `;
+  } catch(e) {
+    wrap.innerHTML = '<div class="stmt-empty-state">Network error loading transactions.</div>';
+    console.error(e);
+  }
+}
+
+/* ---- Helpers ---- */
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+/* ---- Init ---- */
+document.addEventListener('DOMContentLoaded', () => {
+  loadTransactions();
+});
+</script>
+{% endblock %}

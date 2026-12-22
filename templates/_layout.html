@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>{{ title or "BC Committee" }}</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+  <style>
+    .nav-item { list-style: none; display: inline-flex; margin: 0; padding: 0; }
+    .me-1 { margin-right: 0.25rem; }
+  </style>
+</head>
+
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-left">
+        <a class="brand" href="/summary">BC Committee</a>
+
+        {% if current_user.is_authenticated %}
+        <!-- Mobile menu toggle -->
+        <button class="btn btn-secondary btn-sm nav-toggle" id="navToggle" type="button" aria-expanded="false"
+          aria-controls="primaryNav">
+          ☰ Menu
+        </button>
+        {% endif %}
+      </div>
+
+      {% if current_user.is_authenticated %}
+      <div class="topbar-right">
+        <div class="committee-wrap">
+          <select id="committeeSelect"></select>
+          <div id="topNote" class="muted"></div>
+        </div>
+
+        <div class="userbox">
+          <span class="muted user-name">{{ current_user.username }}</span>
+          <a class="btn btn-secondary btn-sm" href="/logout">Logout</a>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+
+    {% if current_user.is_authenticated %}
+    <!-- Nav lives under the top row; collapses on mobile -->
+    <nav class="nav nav-collapsible" id="primaryNav" aria-label="Primary">
+      <a href="/summary" class="{% if request.path.startswith('/summary') %}active{% endif %}">Summary</a>
+      <a href="/payments" class="{% if request.path.startswith('/payments') %}active{% endif %}">Payments</a>
+      <a href="/expenses" class="{% if request.path.startswith('/expenses') %}active{% endif %}">Expenses</a>
+      <a href="/budget/transactions"
+        class="{% if request.path.startswith('/budget/transactions') %}active{% endif %}">Budget</a>
+      <li class="nav-item">
+        <a class="nav-link {% if request.blueprint == 'personal_budget' %}active{% endif %}" 
+           href="{{ url_for('personal_budget.dashboard') }}">
+          <i class="bi bi-wallet2 me-1"></i> Personal Budget
+        </a>
+      </li>
+      <a href="/members" class="{% if request.path.startswith('/members') %}active{% endif %}">Members</a>
+      <a href="/config" class="{% if request.path.startswith('/config') %}active{% endif %}">Cycles</a>
+      {% if current_user.is_global_admin %}
+      <a href="/lookups" class="{% if request.path.startswith('/lookups') %}active{% endif %}">Lookups</a>
+      {% endif %}
+      <a href="/committees" class="{% if request.path.startswith('/committees') %}active{% endif %}">Committees</a>
+      {% if current_user.is_global_admin %}
+      <a href="/users" class="{% if request.path.startswith('/users') %}active{% endif %}">Users</a>
+      {% endif %}
+      <a href="/admin/db-reset" class="{% if request.path.startswith('/admin/db-reset') %}active{% endif %}">DB
+        Reset</a>
+      {% if current_user.is_global_admin %}
+      <a href="/admin/audit-logs" class="{% if request.path.startswith('/admin/audit-logs') %}active{% endif %}">Audit
+        Logs</a>
+      {% endif %}
+    </nav>
+    {% else %}
+    <div class="topbar-inner">
+      <nav class="nav" aria-label="Primary">
+        <a href="/login" class="{% if request.path.startswith('/login') %}active{% endif %}">Login</a>
+      </nav>
+    </div>
+    {% endif %}
+  </header>
+
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+
+  {% block scripts %}
+  {% if current_user.is_authenticated %}
+  <script type="module" src="/static/topbar.js"></script>
+  {% endif %}
+  {% endblock %}
+</body>
+
+</html>

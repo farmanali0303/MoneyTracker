@@ -1,1 +1,1051 @@
-{% extends "pb_base.html" %}{% block title %}Dashboard{% endblock %}{% block content %}<h2>Dashboard</h2><div class="welcome-message"><p>Welcome to MoneyTracker!</p></div><br/><p><a class="btn" href="/pb/statements">Upload Bank Statement</a> <a class="btn" href="/pb/templates">Manage Templates</a></p>{% endblock %}
+{% extends "pb_base.html" %}
+
+{% block content %}
+<div class="pb-wrapper">
+
+  <!-- Top Navigation & Header -->
+  <div class="card pb-header-card">
+    <div class="card-header pb-header-flex">
+      <div>
+        <div class="pb-title-row">
+          <h2 style="margin: 0;">Personal Budget</h2>
+          <span class="badge badge-module">Modular</span>
+        </div>
+        <p class="muted" style="margin: 4px 0 0 0;">
+          Track monthly cashflow, manage expected and normal income & expenses.
+        </p>
+      </div>
+
+      <div class="pb-header-nav">
+        <a href="/pb/dashboard?month={{ month_year }}" class="btn btn-sm btn-primary active">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px; margin-right:4px;"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          Monthly View
+        </a>
+        <a href="/pb/templates-page" class="btn btn-sm btn-secondary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px; margin-right:4px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+          Recurring Templates ({{ templates_count }})
+        </a>
+        <a href="/pb/statements" class="btn btn-sm btn-secondary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px; margin-right:4px;"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>
+          Bank Statements
+        </a>
+      </div>
+    </div>
+
+    <!-- Month Picker & Primary Action Bar -->
+    <div class="card-body pb-toolbar">
+      <div class="pb-month-selector">
+        {% if prev_month %}
+        <a href="/pb/dashboard?month={{ prev_month }}" class="btn btn-secondary btn-sm" title="Previous Month">
+          &larr; {{ prev_month }}
+        </a>
+        {% endif %}
+
+        <div class="pb-month-input-wrap">
+          <input type="month" id="monthPicker" value="{{ month_year }}" class="pb-month-picker-input">
+        </div>
+
+        {% if next_month %}
+        <a href="/pb/dashboard?month={{ next_month }}" class="btn btn-secondary btn-sm" title="Next Month">
+          {{ next_month }} &rarr;
+        </a>
+        {% endif %}
+      </div>
+
+      <!-- Action Toolbar -->
+      <div class="pb-actions-row">
+        <button type="button" class="btn btn-primary" onclick="openAddEntryModal()">
+          <i class="bi bi-plus-circle me-1"></i> + Add Entry
+        </button>
+        <button type="button" class="btn btn-secondary" onclick="openStartingBalanceModal()">
+          <i class="bi bi-wallet me-1"></i> Opening Balance
+        </button>
+        <button type="button" class="btn btn-secondary" onclick="populateFromTemplates()">
+          <i class="bi bi-magic me-1"></i> Populate from Templates
+        </button>
+        {% if prev_month %}
+        <button type="button" class="btn btn-secondary" onclick="openCopyMonthModal()">
+          <i class="bi bi-files me-1"></i> Copy from {{ prev_month }}
+        </button>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Summary Cards (Stats Grid) -->
+  <div class="stats-grid pb-stats-grid">
+    <!-- Opening Balance -->
+    <div class="stat pb-stat-card">
+      <div class="k">Opening Balance</div>
+      <div class="v">{{ "{:,.2f}".format(data.starting_amount) }}</div>
+      <div class="s muted">
+        {% if data.starting_balance and data.starting_balance.notes %}
+          {{ data.starting_balance.notes }}
+        {% else %}
+          Starting cash for month
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Total Expected In -->
+    <div class="stat pb-stat-card pb-accent-in">
+      <div class="k" style="color: #4ade80;">Total Expected In</div>
+      <div class="v" style="color: #4ade80;">{{ "{:,.2f}".format(data.summary.total_in) }}</div>
+      <div class="s muted">Planned income</div>
+    </div>
+
+    <!-- Total Expected Out -->
+    <div class="stat pb-stat-card pb-accent-out">
+      <div class="k" style="color: #f87171;">Total Expected Out</div>
+      <div class="v" style="color: #f87171;">{{ "{:,.2f}".format(data.summary.total_out) }}</div>
+      <div class="s muted">Planned expense</div>
+    </div>
+
+    <!-- Total Settled In -->
+    <div class="stat pb-stat-card">
+      <div class="k">Total Settled In</div>
+      <div class="v" style="color: #22c55e;">{{ "{:,.2f}".format(data.summary.settled_in) }}</div>
+      <div class="s muted">Realized received</div>
+    </div>
+
+    <!-- Total Settled Out -->
+    <div class="stat pb-stat-card">
+      <div class="k">Total Settled Out</div>
+      <div class="v" style="color: #ef4444;">{{ "{:,.2f}".format(data.summary.settled_out) }}</div>
+      <div class="s muted">Realized paid</div>
+    </div>
+
+    <!-- Net Projected Balance -->
+    <div class="stat pb-stat-card pb-accent-net {% if data.summary.full_projected_net >= 0 %}pb-net-pos{% else %}pb-net-neg{% endif %}">
+      <div class="k">Net Projected Balance</div>
+      <div class="v {% if data.summary.full_projected_net >= 0 %}text-green{% else %}text-red{% endif %}">
+        {{ "{:,.2f}".format(data.summary.full_projected_net) }}
+      </div>
+      <div class="s muted">
+        Opening + Expected In - Expected Out
+      </div>
+    </div>
+  </div>
+
+  <!-- Unified Entries Section -->
+  <section class="card" style="margin-top: 16px;">
+    <div class="card-header pb-entries-header">
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <h3 style="margin: 0; font-size: 17px;">
+          Monthly Entries for {{ month_year }}
+        </h3>
+        <span class="badge badge-count">{{ data.entries|length }} items</span>
+      </div>
+
+      <!-- Quick Filter Pills & Add Entry Button -->
+      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <div class="pb-filter-pills">
+          <button type="button" class="pb-filter-btn active" onclick="filterEntries('ALL', this)">All ({{ data.entries|length }})</button>
+          <button type="button" class="pb-filter-btn" onclick="filterEntries('EXPECTED', this)">Expected ({{ data.summary.expected_count }})</button>
+          <button type="button" class="pb-filter-btn" onclick="filterEntries('SETTLED', this)">Normal ({{ data.summary.settled_count }})</button>
+          <button type="button" class="pb-filter-btn" onclick="filterEntries('IN', this)">IN ({{ data.entries|selectattr('type', 'equalto', 'IN')|list|length }})</button>
+          <button type="button" class="pb-filter-btn" onclick="filterEntries('OUT', this)">OUT ({{ data.entries|selectattr('type', 'equalto', 'OUT')|list|length }})</button>
+        </div>
+
+        <button type="button" class="btn btn-sm btn-primary" onclick="openAddEntryModal()">
+          <i class="bi bi-plus-circle me-1"></i> + Add Entry
+        </button>
+      </div>
+    </div>
+
+    <div class="card-body" style="padding: 0;">
+      {% if data.entries %}
+      <div class="table-wrap">
+        <table class="table pb-table" id="entriesTable">
+          <thead>
+            <tr>
+              <th style="width: 70px;">Type</th>
+              <th>Title</th>
+              <th style="width: 100px; text-align: center;">Mode</th>
+              <th>Category</th>
+              <th style="text-align: right;">Amount</th>
+              <th style="text-align: right;">Actual</th>
+              <th style="width: 150px;">Expected Date</th>
+              <th style="width: 150px;">Updated At</th>
+              <th>Notes</th>
+              <th style="text-align: right; width: 220px;">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for e in data.entries %}
+            <tr class="entry-row" data-type="{{ e.type }}" data-status="{{ e.status }}" id="row-{{ e.id }}">
+              <td>
+                {% if e.type == 'IN' %}
+                <span class="badge badge-in">IN</span>
+                {% else %}
+                <span class="badge badge-out">OUT</span>
+                {% endif %}
+              </td>
+              <td>
+                <span class="pb-entry-title">{{ e.title }}</span>
+                {% if e.template_id %}
+                <span class="badge badge-tmpl" title="Created from template">Template</span>
+                {% endif %}
+              </td>
+              <td style="text-align: center;">
+                {% if e.status == 'SETTLED' %}
+                <span class="badge badge-settled">Normal</span>
+                {% else %}
+                <span class="badge badge-expected">Expected</span>
+                {% endif %}
+              </td>
+              <td>
+                <span class="pb-entry-cat">{{ e.category or '—' }}</span>
+              </td>
+              <td style="text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: {% if e.type == 'IN' %}#4ade80{% else %}#f87171{% endif %};">
+                {{ "{:,.2f}".format(e.estimated_amount) }}
+              </td>
+              <td style="text-align: right; font-variant-numeric: tabular-nums;">
+                {% if e.actual_amount is not none %}
+                  <strong style="color: {% if e.type == 'IN' %}#22c55e{% else %}#ef4444{% endif %};">
+                    {{ "{:,.2f}".format(e.actual_amount) }}
+                  </strong>
+                {% else %}
+                  <span class="muted">—</span>
+                {% endif %}
+              </td>
+              <td style="font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums;">
+                {% if e.status == 'EXPECTED' and e.transaction_date %}
+                  {{ e.transaction_date.replace('T', ' ')[:16] }}
+                {% else %}
+                  <span class="muted">—</span>
+                {% endif %}
+              </td>
+              <td style="font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums;">
+                {% if e.updated_at %}
+                  {{ e.updated_at.replace('T', ' ')[:16] }}
+                {% elif e.created_at %}
+                  {{ e.created_at.replace('T', ' ')[:16] }}
+                {% else %}
+                  <span class="muted">—</span>
+                {% endif %}
+              </td>
+              <td style="font-size: 13px; color: var(--muted); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                {{ e.notes or '—' }}
+              </td>
+              <td style="text-align: right; white-space: nowrap;">
+                {% if e.status == 'EXPECTED' %}
+                <button type="button" class="btn btn-sm btn-ok" onclick="openSettleModal({{ e.id }}, '{{ e.title|escape }}', {{ e.estimated_amount }})" title="Settle entry">
+                  <i class="bi bi-check-circle me-1"></i> Settle
+                </button>
+                {% else %}
+                <button type="button" class="btn btn-sm btn-secondary" onclick="unsettleEntry({{ e.id }})" title="Revert to Expected">
+                  <i class="bi bi-arrow-counterclockwise me-1"></i> Unsettle
+                </button>
+                {% endif %}
+
+                <button type="button" class="btn btn-sm btn-secondary" onclick="openEditEntryModal({{ e.id }}, '{{ e.title|escape }}', '{{ e.type }}', {{ e.estimated_amount }}, '{{ (e.category or '')|escape }}', '{{ (e.notes or '')|escape }}', '{{ e.status }}', {{ e.actual_amount if e.actual_amount is not none else 'null' }}, '{{ e.transaction_date or '' }}')" title="Edit entry">
+                  <i class="bi bi-pencil me-1"></i> Edit
+                </button>
+                <button type="button" class="btn btn-sm btn-danger" onclick="deleteEntry({{ e.id }}, '{{ e.title|escape }}')" title="Delete entry">
+                  <i class="bi bi-trash me-1"></i> Delete
+                </button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="pb-empty-state">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="color: var(--muted); margin-bottom: 12px;"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+        <h4 style="margin: 0 0 6px 0;">No entries found for {{ month_year }}</h4>
+        <p class="muted" style="margin: 0 0 16px 0; max-width: 420px;">
+          Add a normal or expected entry, auto-populate from recurring templates, or copy last month's setup.
+        </p>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;">
+          <button type="button" class="btn btn-primary" onclick="openAddEntryModal()">
+            <i class="bi bi-plus-circle me-1"></i> + Add Entry
+          </button>
+          <button type="button" class="btn btn-secondary" onclick="populateFromTemplates()">
+            <i class="bi bi-magic me-1"></i> Populate from Templates
+          </button>
+          {% if prev_month %}
+          <button type="button" class="btn btn-secondary" onclick="openCopyMonthModal()">
+            <i class="bi bi-files me-1"></i> Copy from {{ prev_month }}
+          </button>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </section>
+
+</div>
+
+<!-- ============================================================ -->
+<!-- MODALS                                                       -->
+<!-- ============================================================ -->
+
+<!-- 1. Add / Edit Entry Modal -->
+<div class="pb-modal-overlay" id="entryModal">
+  <div class="pb-modal-card">
+    <div class="pb-modal-header">
+      <h3 id="entryModalTitle" style="margin: 0;">Add Entry</h3>
+      <button type="button" class="pb-modal-close" onclick="closeModal('entryModal')">&times;</button>
+    </div>
+    <form id="entryForm" onsubmit="saveEntry(event)">
+      <div class="pb-modal-body">
+        <input type="hidden" id="entryFormId" value="">
+
+        <div class="row row-tight">
+          <label style="flex: 2;">
+            Title
+            <input type="text" id="entryTitle" required placeholder="e.g. Salary, Rent, Grocery, WiFi">
+          </label>
+
+          <!-- Dropdown 1: Type (IN / OUT) -->
+          <label style="flex: 1;">
+            Type
+            <select id="entryType" required>
+              <option value="OUT">OUT</option>
+              <option value="IN">IN</option>
+            </select>
+          </label>
+
+          <!-- Dropdown 2: Mode (Normal / Expected) -->
+          <label style="flex: 1;">
+            Mode
+            <select id="entryMode" required onchange="handleModeChange()">
+              <option value="EXPECTED">Expected</option>
+              <option value="NORMAL">Normal</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="row row-tight" style="margin-top: 10px;">
+          <label style="flex: 1;">
+            Amount (PKR)
+            <input type="number" id="entryEstimated" step="0.01" min="0" required placeholder="0.00">
+          </label>
+
+          <!-- Expected Date & Time (Shown ONLY when Mode is Expected) -->
+          <div id="expectedDateGroup" style="flex: 1;">
+            <label>
+              Expected Date & Time
+              <input type="datetime-local" id="entryExpectedDate">
+            </label>
+          </div>
+        </div>
+
+        <div class="row row-tight" style="margin-top: 10px;">
+          <label style="flex: 1;">
+            Category
+            <input type="text" id="entryCategory" placeholder="e.g. Living, Utility, Grocery">
+          </label>
+        </div>
+
+        <label style="margin-top: 10px; display: block;">
+          Notes
+          <textarea id="entryNotes" rows="2" placeholder="Optional notes..."></textarea>
+        </label>
+      </div>
+      <div class="pb-modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('entryModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="btnSaveEntry">Save Entry</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- 2. Settle Entry Modal -->
+<div class="pb-modal-overlay" id="settleModal">
+  <div class="pb-modal-card">
+    <div class="pb-modal-header">
+      <h3 style="margin: 0;">Settle Entry</h3>
+      <button type="button" class="pb-modal-close" onclick="closeModal('settleModal')">&times;</button>
+    </div>
+    <form id="settleForm" onsubmit="submitSettle(event)">
+      <div class="pb-modal-body">
+        <input type="hidden" id="settleEntryId">
+
+        <p id="settlePromptText" style="margin-top:0; font-weight: 500;"></p>
+
+        <div class="row row-tight">
+          <label style="flex: 1;">
+            Actual Amount (PKR)
+            <input type="number" id="settleActualAmount" step="0.01" min="0" required>
+          </label>
+
+          <label style="flex: 1;">
+            Settled Date & Time
+            <input type="datetime-local" id="settleTxnDate" required>
+          </label>
+        </div>
+      </div>
+      <div class="pb-modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('settleModal')">Cancel</button>
+        <button type="submit" class="btn btn-ok">Confirm Settle</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- 3. Starting Balance Modal -->
+<div class="pb-modal-overlay" id="balanceModal">
+  <div class="pb-modal-card">
+    <div class="pb-modal-header">
+      <h3 style="margin: 0;">Set Opening Balance</h3>
+      <button type="button" class="pb-modal-close" onclick="closeModal('balanceModal')">&times;</button>
+    </div>
+    <form id="balanceForm" onsubmit="saveStartingBalance(event)">
+      <div class="pb-modal-body">
+        <p class="muted" style="margin-top:0;">
+          Opening cash/bank balance available at the start of <strong>{{ month_year }}</strong>.
+        </p>
+
+        <label>
+          Starting Amount (PKR)
+          <input type="number" id="balanceAmount" step="0.01" min="0" required value="{{ data.starting_amount }}">
+        </label>
+
+        <label style="margin-top: 10px; display: block;">
+          Notes
+          <input type="text" id="balanceNotes" placeholder="e.g. Cash in hand + Bank" value="{{ data.starting_balance.notes if data.starting_balance else '' }}">
+        </label>
+      </div>
+      <div class="pb-modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('balanceModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Balance</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- 4. Copy Month Modal -->
+{% if prev_month %}
+<div class="pb-modal-overlay" id="copyMonthModal">
+  <div class="pb-modal-card">
+    <div class="pb-modal-header">
+      <h3 style="margin: 0;">Copy Prior Month Entries</h3>
+      <button type="button" class="pb-modal-close" onclick="closeModal('copyMonthModal')">&times;</button>
+    </div>
+    <div class="pb-modal-body">
+      <p style="margin-top: 0;">
+        Copy all line items from <strong>{{ prev_month }}</strong> into <strong>{{ month_year }}</strong>?
+      </p>
+      <ul style="margin: 0 0 12px 18px; padding: 0; color: var(--muted); font-size: 13px;">
+        <li>All copied items will be reset to <strong>Expected</strong> status.</li>
+        <li>Actual amounts and settled dates will be reset for the new month.</li>
+        <li>Items that already exist in {{ month_year }} will not be duplicated.</li>
+      </ul>
+    </div>
+    <div class="pb-modal-footer">
+      <button type="button" class="btn btn-secondary" onclick="closeModal('copyMonthModal')">Cancel</button>
+      <button type="submit" class="btn btn-primary" onclick="submitCopyMonth('{{ prev_month }}', '{{ month_year }}')">Copy Now</button>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- Inline Styles for Personal Budget -->
+<style>
+  .pb-wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .pb-header-flex {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .pb-title-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .pb-header-nav {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .pb-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    background: rgba(255,255,255,0.015);
+    border-top: 1px solid var(--border);
+  }
+  .pb-month-selector {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .pb-month-picker-input {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .pb-actions-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* Stats Grid */
+  .pb-stats-grid {
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  }
+  .pb-stat-card {
+    position: relative;
+    overflow: hidden;
+  }
+  .pb-accent-in {
+    border-left: 3px solid #22c55e;
+  }
+  .pb-accent-out {
+    border-left: 3px solid #ef4444;
+  }
+  .pb-accent-net {
+    border-left: 3px solid #3b82f6;
+  }
+  .pb-net-pos {
+    background: radial-gradient(circle at top right, rgba(34, 197, 94, 0.08), transparent 70%), rgba(255,255,255,0.02);
+  }
+  .pb-net-neg {
+    background: radial-gradient(circle at top right, rgba(239, 68, 68, 0.08), transparent 70%), rgba(255,255,255,0.02);
+  }
+  .text-green { color: #22c55e !important; }
+  .text-red { color: #ef4444 !important; }
+
+  /* Badges */
+  .badge-module {
+    background: rgba(59, 130, 246, 0.15);
+    color: #60a5fa;
+    border: 1px solid rgba(59, 130, 246, 0.3);
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .badge-count {
+    background: rgba(148, 163, 184, 0.15);
+    color: var(--muted);
+    font-size: 12px;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .badge-in {
+    background: rgba(34, 197, 94, 0.15);
+    color: #4ade80;
+    border: 1px solid rgba(34, 197, 94, 0.3);
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 6px;
+    font-size: 11px;
+  }
+  .badge-out {
+    background: rgba(239, 68, 68, 0.15);
+    color: #f87171;
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 6px;
+    font-size: 11px;
+  }
+  .badge-settled {
+    background: rgba(34, 197, 94, 0.18);
+    color: #22c55e;
+    border: 1px solid rgba(34, 197, 94, 0.4);
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    letter-spacing: 0.3px;
+  }
+  .badge-expected {
+    background: rgba(234, 179, 8, 0.18);
+    color: #facc15;
+    border: 1px solid rgba(234, 179, 8, 0.4);
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    letter-spacing: 0.3px;
+  }
+  .badge-tmpl {
+    background: rgba(148, 163, 184, 0.15);
+    color: var(--muted);
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    margin-left: 6px;
+  }
+
+  /* Table & Entries */
+  .pb-entries-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .pb-filter-pills {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .pb-filter-btn {
+    background: rgba(148, 163, 184, 0.08);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .pb-filter-btn:hover {
+    background: rgba(148, 163, 184, 0.16);
+    color: var(--text);
+  }
+  .pb-filter-btn.active {
+    background: rgba(59, 130, 246, 0.2);
+    border-color: rgba(59, 130, 246, 0.4);
+    color: #60a5fa;
+  }
+  .pb-table th {
+    padding: 10px 12px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--muted);
+  }
+  .pb-table td {
+    padding: 10px 12px;
+    font-size: 14px;
+  }
+  .pb-entry-title {
+    font-weight: 600;
+    color: var(--text);
+  }
+  .pb-entry-cat {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .btn-ok {
+    background: #16a34a;
+    color: #fff;
+    border: 1px solid #22c55e;
+  }
+  .btn-ok:hover {
+    background: #15803d;
+  }
+
+  /* Empty state */
+  .pb-empty-state {
+    padding: 48px 24px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  /* Modal styling */
+  .pb-modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(4px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 999;
+    padding: 16px;
+  }
+  .pb-modal-overlay.open {
+    display: flex;
+  }
+  .pb-modal-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+    width: 100%;
+    max-width: 520px;
+    overflow: hidden;
+    animation: pbModalIn 0.15s ease-out;
+  }
+  @keyframes pbModalIn {
+    from { opacity: 0; transform: scale(0.96); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  .pb-modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  .pb-modal-close {
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-size: 20px;
+    cursor: pointer;
+    line-height: 1;
+  }
+  .pb-modal-close:hover {
+    color: var(--text);
+  }
+  .pb-modal-body {
+    padding: 18px;
+  }
+  .pb-modal-body label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .pb-modal-body input,
+  .pb-modal-body select,
+  .pb-modal-body textarea {
+    width: 100%;
+    margin-top: 4px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    color: var(--text);
+    font-size: 14px;
+  }
+  .pb-modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 18px;
+    border-top: 1px solid var(--border);
+    background: rgba(255,255,255,0.01);
+  }
+</style>
+
+<!-- Client JavaScript for Personal Budget Dashboard -->
+<script>
+  const CURRENT_MONTH = "{{ month_year }}";
+
+  // Month Picker change handler
+  document.getElementById('monthPicker').addEventListener('change', function(e) {
+    if (e.target.value) {
+      window.location.href = `/pb/dashboard?month=${e.target.value}`;
+    }
+  });
+
+  // Filter Table Entries
+  function filterEntries(filter, btn) {
+    document.querySelectorAll('.pb-filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+
+    const rows = document.querySelectorAll('#entriesTable .entry-row');
+    rows.forEach(r => {
+      const type = r.dataset.type;
+      const status = r.dataset.status;
+
+      if (filter === 'ALL') {
+        r.style.display = '';
+      } else if (filter === 'IN' || filter === 'OUT') {
+        r.style.display = (type === filter) ? '' : 'none';
+      } else if (filter === 'EXPECTED' || filter === 'SETTLED') {
+        r.style.display = (status === filter) ? '' : 'none';
+      }
+    });
+  }
+
+  // Modal helpers
+  function openModal(id) {
+    document.getElementById(id).classList.add('open');
+  }
+  function closeModal(id) {
+    document.getElementById(id).classList.remove('open');
+  }
+
+  // Close modals on escape
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+      document.querySelectorAll('.pb-modal-overlay.open').forEach(m => m.classList.remove('open'));
+    }
+  });
+
+  // Toggle Expected Date visibility based on Mode (Expected vs Normal)
+  function handleModeChange() {
+    const mode = document.getElementById('entryMode').value;
+    const expectedGroup = document.getElementById('expectedDateGroup');
+    if (mode === 'EXPECTED') {
+      expectedGroup.style.display = 'block';
+    } else {
+      expectedGroup.style.display = 'none';
+    }
+  }
+
+  // Helper to format Date object for datetime-local input
+  function toDatetimeLocalString(dateObj) {
+    const pad = n => String(n).padStart(2, '0');
+    return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}T${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
+  }
+
+  // 1. Add Entry Modal
+  function openAddEntryModal(defaultType) {
+    document.getElementById('entryModalTitle').innerText = 'Add Entry';
+    document.getElementById('entryFormId').value = '';
+    document.getElementById('entryTitle').value = '';
+    document.getElementById('entryType').value = defaultType || 'OUT';
+    document.getElementById('entryMode').value = 'EXPECTED';
+    document.getElementById('entryEstimated').value = '';
+    document.getElementById('entryCategory').value = '';
+    document.getElementById('entryNotes').value = '';
+
+    // Default expected datetime to current month or today's date
+    const now = new Date();
+    const curYm = CURRENT_MONTH;
+    const todayYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    let defaultDt;
+    if (todayYm === curYm) {
+      defaultDt = toDatetimeLocalString(now);
+    } else {
+      defaultDt = `${curYm}-01T09:00`;
+    }
+    document.getElementById('entryExpectedDate').value = defaultDt;
+
+    handleModeChange();
+    openModal('entryModal');
+    document.getElementById('entryTitle').focus();
+  }
+
+  // Edit Entry Modal
+  function openEditEntryModal(id, title, type, estimated, category, notes, status, actual, txnDate) {
+    document.getElementById('entryModalTitle').innerText = 'Edit Entry';
+    document.getElementById('entryFormId').value = id;
+    document.getElementById('entryTitle').value = title;
+    document.getElementById('entryType').value = type;
+    document.getElementById('entryEstimated').value = estimated;
+    document.getElementById('entryCategory').value = category || '';
+    document.getElementById('entryNotes').value = notes || '';
+
+    const mode = (status === 'SETTLED') ? 'NORMAL' : 'EXPECTED';
+    document.getElementById('entryMode').value = mode;
+    handleModeChange();
+
+    if (mode === 'EXPECTED' && txnDate) {
+      if (txnDate.length === 10) {
+        document.getElementById('entryExpectedDate').value = `${txnDate}T09:00`;
+      } else {
+        document.getElementById('entryExpectedDate').value = txnDate.slice(0, 16);
+      }
+    } else {
+      document.getElementById('entryExpectedDate').value = toDatetimeLocalString(new Date());
+    }
+
+    openModal('entryModal');
+  }
+
+  // Save Entry (Create / Update)
+  async function saveEntry(e) {
+    e.preventDefault();
+    const id = document.getElementById('entryFormId').value;
+    const mode = document.getElementById('entryMode').value;
+    const amount = parseFloat(document.getElementById('entryEstimated').value);
+    const now = new Date();
+    const nowLocalStr = toDatetimeLocalString(now);
+
+    let status = (mode === 'NORMAL') ? 'SETTLED' : 'EXPECTED';
+    let txnDate = (mode === 'EXPECTED') 
+      ? (document.getElementById('entryExpectedDate').value || nowLocalStr)
+      : nowLocalStr;
+    let actualAmount = (mode === 'NORMAL') ? amount : null;
+
+    const payload = {
+      month_year: CURRENT_MONTH,
+      title: document.getElementById('entryTitle').value.trim(),
+      type: document.getElementById('entryType').value,
+      estimated_amount: amount,
+      actual_amount: actualAmount,
+      status: status,
+      transaction_date: txnDate,
+      category: document.getElementById('entryCategory').value.trim() || null,
+      notes: document.getElementById('entryNotes').value.trim() || null
+    };
+
+    try {
+      let resp;
+      if (id) {
+        resp = await fetch(`/pb/api/entries/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+      } else {
+        resp = await fetch('/pb/api/entries', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+      }
+      const data = await resp.json();
+      if (data.ok) {
+        closeModal('entryModal');
+        window.location.reload();
+      } else {
+        alert(data.message || data.error || 'Failed to save entry');
+      }
+    } catch (err) {
+      alert('Error saving entry: ' + err);
+    }
+  }
+
+  // Delete Entry
+  async function deleteEntry(id, title) {
+    if (!confirm(`Are you sure you want to delete "${title}"?`)) return;
+    try {
+      const resp = await fetch(`/pb/api/entries/${id}`, { method: 'DELETE' });
+      const data = await resp.json();
+      if (data.ok) {
+        window.location.reload();
+      } else {
+        alert(data.message || 'Failed to delete entry');
+      }
+    } catch (err) {
+      alert('Error: ' + err);
+    }
+  }
+
+  // 2. Settle Entry
+  function openSettleModal(id, title, estimatedAmount) {
+    document.getElementById('settleEntryId').value = id;
+    document.getElementById('settlePromptText').innerHTML = `Settle entry: <strong>${title}</strong>`;
+    document.getElementById('settleActualAmount').value = estimatedAmount;
+    document.getElementById('settleTxnDate').value = toDatetimeLocalString(new Date());
+    openModal('settleModal');
+    document.getElementById('settleActualAmount').focus();
+  }
+
+  async function submitSettle(e) {
+    e.preventDefault();
+    const id = document.getElementById('settleEntryId').value;
+    const payload = {
+      actual_amount: parseFloat(document.getElementById('settleActualAmount').value),
+      transaction_date: document.getElementById('settleTxnDate').value
+    };
+
+    try {
+      const resp = await fetch(`/pb/api/entries/${id}/settle`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await resp.json();
+      if (data.ok) {
+        closeModal('settleModal');
+        window.location.reload();
+      } else {
+        alert(data.message || data.error || 'Failed to settle entry');
+      }
+    } catch (err) {
+      alert('Error settling entry: ' + err);
+    }
+  }
+
+  // Unsettle Entry
+  async function unsettleEntry(id) {
+    if (!confirm('Revert this entry to Expected status?')) return;
+    try {
+      const resp = await fetch(`/pb/api/entries/${id}/unsettle`, {
+        method: 'POST'
+      });
+      const data = await resp.json();
+      if (data.ok) {
+        window.location.reload();
+      } else {
+        alert(data.message || 'Failed to unsettle entry');
+      }
+    } catch (err) {
+      alert('Error: ' + err);
+    }
+  }
+
+  // 3. Starting Balance
+  function openStartingBalanceModal() {
+    openModal('balanceModal');
+    document.getElementById('balanceAmount').focus();
+  }
+
+  async function saveStartingBalance(e) {
+    e.preventDefault();
+    const payload = {
+      starting_amount: parseFloat(document.getElementById('balanceAmount').value),
+      notes: document.getElementById('balanceNotes').value.trim() || null
+    };
+
+    try {
+      const resp = await fetch(`/pb/api/month/${CURRENT_MONTH}/starting-balance`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await resp.json();
+      if (data.ok) {
+        closeModal('balanceModal');
+        window.location.reload();
+      } else {
+        alert(data.message || 'Failed to save starting balance');
+      }
+    } catch (err) {
+      alert('Error: ' + err);
+    }
+  }
+
+  // 4. Populate from Templates
+  async function populateFromTemplates() {
+    try {
+      const resp = await fetch(`/pb/api/month/${CURRENT_MONTH}/populate`, {
+        method: 'POST'
+      });
+      const data = await resp.json();
+      if (data.ok) {
+        alert(data.message || 'Populated successfully');
+        window.location.reload();
+      } else {
+        alert(data.message || 'Failed to populate from templates');
+      }
+    } catch (err) {
+      alert('Error: ' + err);
+    }
+  }
+
+  // 5. Copy Prior Month
+  function openCopyMonthModal() {
+    openModal('copyMonthModal');
+  }
+
+  async function submitCopyMonth(srcMonth, targetMonth) {
+    try {
+      const resp = await fetch(`/pb/api/month/${targetMonth}/copy-from/${srcMonth}`, {
+        method: 'POST'
+      });
+      const data = await resp.json();
+      if (data.ok) {
+        alert(data.message || 'Month copied successfully');
+        window.location.reload();
+      } else {
+        alert(data.message || 'Failed to copy month');
+      }
+    } catch (err) {
+      alert('Error: ' + err);
+    }
+  }
+</script>
+{% endblock %}

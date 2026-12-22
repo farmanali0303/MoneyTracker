@@ -1,1 +1,494 @@
-{% extends "pb_base.html" %}{% block title %}Templates{% endblock %}{% block content %}<h2>Templates</h2><p>Manage your budget templates here.</p>{% endblock %}
+{% extends "pb_base.html" %}
+
+{% block content %}
+<div class="pb-wrapper">
+
+  <!-- Header -->
+  <div class="card pb-header-card">
+    <div class="card-header pb-header-flex">
+      <div>
+        <div class="pb-title-row">
+          <h2 style="margin: 0;">Recurring Budget Templates</h2>
+          <span class="badge badge-module">Modular</span>
+        </div>
+        <p class="muted" style="margin: 4px 0 0 0;">
+          Pre-configure regular monthly expected income and expense items to auto-populate any month.
+        </p>
+      </div>
+
+      <div class="pb-header-nav">
+        <a href="/pb/dashboard" class="btn btn-sm btn-secondary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px; margin-right:4px;"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          Monthly View
+        </a>
+        <a href="/pb/templates-page" class="btn btn-sm btn-primary active">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px; margin-right:4px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+          Recurring Templates
+        </a>
+        <a href="/pb/statements" class="btn btn-sm btn-secondary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px; margin-right:4px;"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>
+          Bank Statements
+        </a>
+        <button type="button" class="btn btn-sm btn-ok" onclick="openAddTemplateModal('IN')">
+          <i class="bi bi-plus-circle me-1"></i> + Add Expected IN Template
+        </button>
+        <button type="button" class="btn btn-sm btn-danger" onclick="openAddTemplateModal('OUT')">
+          <i class="bi bi-dash-circle me-1"></i> + Add Expected OUT Template
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Templates Table -->
+  <section class="card">
+    <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+      <h3 style="margin: 0; font-size: 17px;">Templates List</h3>
+      <div style="display: flex; gap: 8px; align-items: center;">
+        <span class="badge badge-count">{{ templates|length }} templates</span>
+        <button type="button" class="btn btn-sm btn-ok" onclick="openAddTemplateModal('IN')">
+          + Add IN
+        </button>
+        <button type="button" class="btn btn-sm btn-danger" onclick="openAddTemplateModal('OUT')">
+          + Add OUT
+        </button>
+      </div>
+    </div>
+
+    <div class="card-body" style="padding: 0;">
+      {% if templates %}
+      <div class="table-wrap">
+        <table class="table pb-table">
+          <thead>
+            <tr>
+              <th style="width: 70px;">Type</th>
+              <th>Title</th>
+              <th>Category</th>
+              <th style="text-align: right;">Default Expected Amount</th>
+              <th style="text-align: center; width: 130px;">Day of Month</th>
+              <th style="width: 90px; text-align: center;">Status</th>
+              <th style="text-align: right; width: 180px;">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for t in templates %}
+            <tr>
+              <td>
+                {% if t.type == 'IN' %}
+                <span class="badge badge-in">IN</span>
+                {% else %}
+                <span class="badge badge-out">OUT</span>
+                {% endif %}
+              </td>
+              <td>
+                <strong style="color: var(--text);">{{ t.title }}</strong>
+              </td>
+              <td style="color: var(--muted); font-size: 13px;">
+                {{ t.category or '—' }}
+              </td>
+              <td style="text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: {% if t.type == 'IN' %}#4ade80{% else %}#f87171{% endif %};">
+                {{ "{:,.2f}".format(t.default_amount) }}
+              </td>
+              <td style="text-align: center; font-size: 13px; color: var(--muted);">
+                {% if t.default_day_of_month %}
+                  Day {{ t.default_day_of_month }}
+                {% else %}
+                  —
+                {% endif %}
+              </td>
+              <td style="text-align: center;">
+                {% if t.is_active %}
+                <span class="badge badge-active">Active</span>
+                {% else %}
+                <span class="badge badge-inactive">Inactive</span>
+                {% endif %}
+              </td>
+              <td style="text-align: right; white-space: nowrap;">
+                <button type="button" class="btn btn-sm btn-secondary" onclick="openEditTemplateModal({{ t.id }}, '{{ t.title|escape }}', '{{ t.type }}', {{ t.default_amount }}, {{ t.default_day_of_month if t.default_day_of_month is not none else 'null' }}, '{{ (t.category or '')|escape }}', {{ 'true' if t.is_active else 'false' }})">
+                  <i class="bi bi-pencil me-1"></i> Edit
+                </button>
+                <button type="button" class="btn btn-sm btn-danger" onclick="deleteTemplate({{ t.id }}, '{{ t.title|escape }}')">
+                  <i class="bi bi-trash me-1"></i> Delete
+                </button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="pb-empty-state">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="color: var(--muted); margin-bottom: 12px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+        <h4 style="margin: 0 0 6px 0;">No recurring templates found</h4>
+        <p class="muted" style="margin: 0 0 16px 0; max-width: 420px;">
+          Define recurring items like Salary (Expected IN), Rent (Expected OUT), WiFi, etc. so you can auto-populate upcoming monthly budgets with a single click.
+        </p>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" class="btn btn-ok" onclick="openAddTemplateModal('IN')">
+            + Add Expected IN Template
+          </button>
+          <button type="button" class="btn btn-danger" onclick="openAddTemplateModal('OUT')">
+            + Add Expected OUT Template
+          </button>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </section>
+
+</div>
+
+<!-- Template Modal (Add / Edit) -->
+<div class="pb-modal-overlay" id="templateModal">
+  <div class="pb-modal-card">
+    <div class="pb-modal-header">
+      <h3 id="templateModalTitle" style="margin: 0;">Add Template</h3>
+      <button type="button" class="pb-modal-close" onclick="closeModal('templateModal')">&times;</button>
+    </div>
+    <form id="templateForm" onsubmit="saveTemplate(event)">
+      <div class="pb-modal-body">
+        <input type="hidden" id="templateId" value="">
+
+        <div class="row row-tight">
+          <label style="flex: 2;">
+            Template Title
+            <input type="text" id="tplTitle" required placeholder="e.g. Salary, Rent, Electricity">
+          </label>
+
+          <label style="flex: 1;">
+            Type
+            <select id="tplType" required onchange="handleTemplateTypeChange()">
+              <option value="IN">IN (Income)</option>
+              <option value="OUT">OUT (Expense)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="row row-tight" style="margin-top: 10px;">
+          <label style="flex: 1;">
+            Default Expected Amount (PKR)
+            <input type="number" id="tplAmount" step="0.01" min="0" required placeholder="0.00">
+          </label>
+
+          <label style="flex: 1;">
+            Default Day of Month
+            <input type="number" id="tplDay" min="1" max="31" placeholder="1 - 31 (optional)">
+          </label>
+        </div>
+
+        <div class="row row-tight" style="margin-top: 10px;">
+          <label style="flex: 2;">
+            Category
+            <input type="text" id="tplCategory" placeholder="e.g. Living, Utility, Salary">
+          </label>
+
+          <label style="flex: 1; display: flex; align-items: center; gap: 8px; margin-top: 20px;">
+            <input type="checkbox" id="tplActive" checked style="width: auto; margin: 0;">
+            Active
+          </label>
+        </div>
+      </div>
+      <div class="pb-modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('templateModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Template</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Inline Styles -->
+<style>
+  .pb-wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .pb-header-flex {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .pb-title-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .pb-header-nav {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .badge-module {
+    background: rgba(59, 130, 246, 0.15);
+    color: #60a5fa;
+    border: 1px solid rgba(59, 130, 246, 0.3);
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .badge-count {
+    background: rgba(148, 163, 184, 0.15);
+    color: var(--muted);
+    font-size: 12px;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .badge-in {
+    background: rgba(34, 197, 94, 0.15);
+    color: #4ade80;
+    border: 1px solid rgba(34, 197, 94, 0.3);
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 6px;
+    font-size: 11px;
+  }
+  .badge-out {
+    background: rgba(239, 68, 68, 0.15);
+    color: #f87171;
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 6px;
+    font-size: 11px;
+  }
+  .badge-active {
+    background: rgba(34, 197, 94, 0.15);
+    color: #22c55e;
+    border: 1px solid rgba(34, 197, 94, 0.3);
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .badge-inactive {
+    background: rgba(148, 163, 184, 0.15);
+    color: var(--muted);
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .btn-ok {
+    background: #16a34a;
+    color: #fff;
+    border: 1px solid #22c55e;
+  }
+  .btn-ok:hover {
+    background: #15803d;
+  }
+  .pb-table th {
+    padding: 10px 12px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--muted);
+  }
+  .pb-table td {
+    padding: 10px 12px;
+    font-size: 14px;
+  }
+  .pb-empty-state {
+    padding: 40px 24px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  /* Modal styling */
+  .pb-modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(4px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 999;
+    padding: 16px;
+  }
+  .pb-modal-overlay.open {
+    display: flex;
+  }
+  .pb-modal-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+    width: 100%;
+    max-width: 480px;
+    overflow: hidden;
+    animation: pbModalIn 0.15s ease-out;
+  }
+  @keyframes pbModalIn {
+    from { opacity: 0; transform: scale(0.96); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  .pb-modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  .pb-modal-close {
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-size: 20px;
+    cursor: pointer;
+    line-height: 1;
+  }
+  .pb-modal-close:hover {
+    color: var(--text);
+  }
+  .pb-modal-body {
+    padding: 18px;
+  }
+  .pb-modal-body label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .pb-modal-body input,
+  .pb-modal-body select {
+    width: 100%;
+    margin-top: 4px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    color: var(--text);
+    font-size: 14px;
+  }
+  .pb-modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 18px;
+    border-top: 1px solid var(--border);
+    background: rgba(255,255,255,0.01);
+  }
+</style>
+
+<!-- Client JavaScript for Templates -->
+<script>
+  function openModal(id) {
+    document.getElementById(id).classList.add('open');
+  }
+  function closeModal(id) {
+    document.getElementById(id).classList.remove('open');
+  }
+
+  // Close modals on escape
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+      document.querySelectorAll('.pb-modal-overlay.open').forEach(m => m.classList.remove('open'));
+    }
+  });
+
+  function handleTemplateTypeChange() {
+    const t = document.getElementById('tplType').value;
+    const title = document.getElementById('templateModalTitle');
+    if (!document.getElementById('templateId').value) {
+      if (t === 'IN') {
+        title.innerHTML = '<span style="color:#4ade80;">+ Add Expected IN Template</span>';
+      } else {
+        title.innerHTML = '<span style="color:#f87171;">+ Add Expected OUT Template</span>';
+      }
+    }
+  }
+
+  function openAddTemplateModal(defaultType) {
+    const type = defaultType || 'OUT';
+    document.getElementById('templateId').value = '';
+    document.getElementById('tplTitle').value = '';
+    document.getElementById('tplType').value = type;
+    document.getElementById('tplAmount').value = '';
+    document.getElementById('tplDay').value = '';
+    document.getElementById('tplCategory').value = '';
+    document.getElementById('tplActive').checked = true;
+
+    if (type === 'IN') {
+      document.getElementById('templateModalTitle').innerHTML = '<span style="color:#4ade80;">+ Add Expected IN Template</span> (Income)';
+    } else {
+      document.getElementById('templateModalTitle').innerHTML = '<span style="color:#f87171;">+ Add Expected OUT Template</span> (Expense)';
+    }
+
+    openModal('templateModal');
+    document.getElementById('tplTitle').focus();
+  }
+
+  function openEditTemplateModal(id, title, type, amount, day, category, isActive) {
+    document.getElementById('templateModalTitle').innerText = `Edit Expected ${type} Template: ${title}`;
+    document.getElementById('templateId').value = id;
+    document.getElementById('tplTitle').value = title;
+    document.getElementById('tplType').value = type;
+    document.getElementById('tplAmount').value = amount;
+    document.getElementById('tplDay').value = (day !== null && day !== undefined) ? day : '';
+    document.getElementById('tplCategory').value = category || '';
+    document.getElementById('tplActive').checked = isActive;
+    openModal('templateModal');
+  }
+
+  async function saveTemplate(e) {
+    e.preventDefault();
+    const id = document.getElementById('templateId').value;
+    const dayVal = document.getElementById('tplDay').value.trim();
+
+    const payload = {
+      title: document.getElementById('tplTitle').value.trim(),
+      type: document.getElementById('tplType').value,
+      default_amount: parseFloat(document.getElementById('tplAmount').value),
+      default_day_of_month: dayVal ? parseInt(dayVal) : null,
+      category: document.getElementById('tplCategory').value.trim() || null,
+      is_active: document.getElementById('tplActive').checked ? 1 : 0
+    };
+
+    try {
+      let resp;
+      if (id) {
+        resp = await fetch(`/pb/api/templates/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+      } else {
+        resp = await fetch('/pb/api/templates', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+      }
+
+      const data = await resp.json();
+      if (data.ok) {
+        closeModal('templateModal');
+        window.location.reload();
+      } else {
+        alert(data.message || 'Failed to save template');
+      }
+    } catch (err) {
+      alert('Error saving template: ' + err);
+    }
+  }
+
+  async function deleteTemplate(id, title) {
+    if (!confirm(`Are you sure you want to delete template "${title}"?`)) return;
+    try {
+      const resp = await fetch(`/pb/api/templates/${id}`, { method: 'DELETE' });
+      const data = await resp.json();
+      if (data.ok) {
+        window.location.reload();
+      } else {
+        alert(data.message || 'Failed to delete template');
+      }
+    } catch (err) {
+      alert('Error: ' + err);
+    }
+  }
+</script>
+{% endblock %}

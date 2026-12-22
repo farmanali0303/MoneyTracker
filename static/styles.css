@@ -37,7 +37,8 @@ body {
   padding: 12px 24px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
   position: sticky;
   top: 0;
   z-index: 100;
@@ -52,6 +53,7 @@ body {
   font-size: 1.15rem;
   color: var(--accent);
   text-decoration: none;
+  flex-shrink: 0;
 }
 
 .topbar-brand i {
@@ -62,6 +64,9 @@ body {
   display: flex;
   align-items: center;
   gap: 4px;
+  flex: 1;
+  justify-content: flex-start;
+  min-width: 0;
 }
 
 .topbar-nav a {
@@ -76,6 +81,7 @@ body {
   font-weight: 500;
   transition: all 0.2s ease;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .topbar-nav a i {
@@ -99,11 +105,56 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .topbar-actions .btn-danger {
   font-size: 13px;
   padding: 8px 14px;
+}
+
+/* --- Topbar Responsive --- */
+@media (max-width: 768px) {
+  .topbar {
+    padding: 10px 16px;
+    gap: 12px;
+    height: auto;
+    min-height: 60px;
+  }
+
+  .topbar-brand {
+    font-size: 1rem;
+  }
+  .topbar-brand i {
+    font-size: 1.1rem;
+  }
+
+  .topbar-nav {
+    gap: 2px;
+    order: 3;
+    width: 100%;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+  }
+
+  .topbar-nav a {
+    padding: 6px 10px;
+    font-size: 13px;
+    gap: 4px;
+  }
+
+  .topbar-actions {
+    margin-left: 0;
+    order: 2;
+  }
+
+  .topbar-actions .btn-danger {
+    padding: 6px 12px;
+    font-size: 12px;
+  }
 }
 
 /* --- Container --- */

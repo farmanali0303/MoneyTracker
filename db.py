@@ -145,6 +145,16 @@ def init_db():
             if "role" not in cols:
                 conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'viewer';")
 
+            if "email" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT '';")
+                # Backfill email from username for existing users
+                conn.execute("UPDATE users SET email = username || '@local' WHERE email = '';")
+                # Make unique after backfill
+                conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email);")
+
+            if "updated_at" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));")
+
             conn.execute("UPDATE users SET role='admin' WHERE is_global_admin=1;")
             conn.execute("UPDATE users SET role='viewer' WHERE role IS NULL OR TRIM(role)='';")
 
@@ -153,6 +163,45 @@ def init_db():
             cols = _colnames(conn, "committee_members")
             if "sort_order" not in cols:
                 conn.execute("ALTER TABLE committee_members ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 100000;")
+
+        # --- Personal Budget: add user_id columns for data isolation ---
+        # pb_templates
+        if _table_exists(conn, "pb_templates"):
+            cols = _colnames(conn, "pb_templates")
+            if "user_id" not in cols:
+                conn.execute("ALTER TABLE pb_templates ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1;")
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_pb_templates_user ON pb_templates(user_id);")
+
+        # pb_monthly_entries
+        if _table_exists(conn, "pb_monthly_entries"):
+            cols = _colnames(conn, "pb_monthly_entries")
+            if "user_id" not in cols:
+                conn.execute("ALTER TABLE pb_monthly_entries ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1;")
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_pb_entries_user ON pb_monthly_entries(user_id);")
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_pb_entries_month ON pb_monthly_entries(user_id, month_year, type);")
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_pb_entries_status ON pb_monthly_entries(user_id, month_year, status);")
+
+        # pb_starting_balances
+        if _table_exists(conn, "pb_starting_balances"):
+            cols = _colnames(conn, "pb_starting_balances")
+            if "user_id" not in cols:
+                conn.execute("ALTER TABLE pb_starting_balances ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1;")
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_pb_starting_balances_user ON pb_starting_balances(user_id);")
+                # Note: Can't add UNIQUE constraint via ALTER, will be handled in schema.sql for new DBs
+
+        # pb_bank_statements
+        if _table_exists(conn, "pb_bank_statements"):
+            cols = _colnames(conn, "pb_bank_statements")
+            if "user_id" not in cols:
+                conn.execute("ALTER TABLE pb_bank_statements ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1;")
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_pb_bank_stmt_user ON pb_bank_statements(user_id);")
+
+        # pb_bank_transactions
+        if _table_exists(conn, "pb_bank_transactions"):
+            cols = _colnames(conn, "pb_bank_transactions")
+            if "user_id" not in cols:
+                conn.execute("ALTER TABLE pb_bank_transactions ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1;")
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_pb_bank_tx_user ON pb_bank_transactions(user_id);")
 
         # --- Ensure committee_users exists (extra safety) ---
         conn.execute("""

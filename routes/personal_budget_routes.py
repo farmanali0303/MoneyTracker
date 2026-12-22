@@ -40,7 +40,7 @@ from flask import Blueprint, jsonify, redirect, render_template, request, url_fo
 # Host-app integration points (swap these two when extracting):
 # ---------------------------------------------------------------------------
 from db import get_conn
-from services.auth_service import api_require_login, auth_required_json, login_required
+from services.auth_service import api_require_login, auth_required_json, login_required, get_current_user_id
 
 try:
     from utils import event_backup
@@ -88,6 +88,11 @@ def _get_adjacent_months(month_year: str) -> tuple[str, str]:
         return "", ""
 
 
+def _uid() -> int:
+    """Get current user ID."""
+    return get_current_user_id()
+
+
 # ===========================================================================
 # HTML Page Routes
 # ===========================================================================
@@ -98,6 +103,7 @@ def _get_adjacent_months(month_year: str) -> tuple[str, str]:
 @personal_budget_bp.route("/", methods=["GET"], endpoint="dashboard_page")
 @login_required
 def dashboard():
+    uid = _uid()
     month_year = request.args.get("month")
     if not month_year or not svc._validate_month(month_year)[0]:
         month_year = date.today().strftime("%Y-%m")
@@ -105,8 +111,8 @@ def dashboard():
     prev_month, next_month = _get_adjacent_months(month_year)
 
     with get_conn() as conn:
-        ok, msg, data = svc.get_month_data(conn, month_year)
-        templates = svc.get_templates(conn, only_active=True)
+        ok, msg, data = svc.get_month_data(conn, uid, month_year)
+        templates = svc.get_templates(conn, uid, only_active=True)
 
     if not ok or not data:
         data = {
@@ -137,8 +143,9 @@ def dashboard():
 @personal_budget_bp.route("/templates-page", methods=["GET"], endpoint="templates_page")
 @login_required
 def templates_page():
+    uid = _uid()
     with get_conn() as conn:
-        templates = svc.get_templates(conn, only_active=False)
+        templates = svc.get_templates(conn, uid, only_active=False)
     return render_template(
         "personal_budget/templates.html",
         title="Recurring Budget Templates",
@@ -150,11 +157,12 @@ def templates_page():
 @personal_budget_bp.route("/statements-page", methods=["GET"], endpoint="statements_page")
 @login_required
 def statements_page():
+    uid = _uid()
     with get_conn() as conn:
-        statements = svc.get_bank_statements(conn)
-        categories = svc.get_bank_categories(conn)
-        analytics = svc.get_bank_analytics(conn)
-        templates = svc.get_templates(conn, only_active=True)
+        statements = svc.get_bank_statements(conn, uid)
+        categories = svc.get_bank_categories(conn, uid)
+        analytics = svc.get_bank_analytics(conn, uid)
+        templates = svc.get_templates(conn, uid, only_active=True)
     return render_template(
         "personal_budget/statements.html",
         title="Bank Statements & Analytics",
@@ -181,9 +189,10 @@ def api_list_templates():
     if guard:
         return guard
 
+    uid = _uid()
     only_active = request.args.get("active", "false").lower() == "true"
     with get_conn() as conn:
-        templates = svc.get_templates(conn, only_active=only_active)
+        templates = svc.get_templates(conn, uid, only_active=only_active)
     return jsonify({"ok": True, "templates": templates})
 
 
@@ -193,9 +202,10 @@ def api_create_template():
     if guard:
         return guard
 
+    uid = _uid()
     data = request.get_json(force=True) or {}
     with get_conn() as conn:
-        ok, msg, new_id = svc.create_template(conn, data)
+        ok, msg, new_id = svc.create_template(conn, uid, data)
         if ok:
             conn.commit()
         return jsonify({"ok": ok, "message": msg, "id": new_id}), (201 if ok else 400)
@@ -207,9 +217,10 @@ def api_update_template(template_id: int):
     if guard:
         return guard
 
+    uid = _uid()
     data = request.get_json(force=True) or {}
     with get_conn() as conn:
-        ok, msg = svc.update_template(conn, template_id, data)
+        ok, msg = svc.update_template(conn, uid, template_id, data)
         if ok:
             conn.commit()
         return jsonify({"ok": ok, "message": msg}), (200 if ok else 400)
@@ -221,8 +232,9 @@ def api_delete_template(template_id: int):
     if guard:
         return guard
 
+    uid = _uid()
     with get_conn() as conn:
-        ok, msg = svc.delete_template(conn, template_id)
+        ok, msg = svc.delete_template(conn, uid, template_id)
         if ok:
             conn.commit()
         return jsonify({"ok": ok, "message": msg}), (200 if ok else 404)
@@ -241,8 +253,9 @@ def api_get_month(month_year: str):
     if guard:
         return guard
 
+    uid = _uid()
     with get_conn() as conn:
-        ok, msg, data = svc.get_month_data(conn, month_year)
+        ok, msg, data = svc.get_month_data(conn, uid, month_year)
     if not ok:
         return jsonify({"ok": False, "error": msg}), 400
 
@@ -259,8 +272,9 @@ def api_populate_month(month_year: str):
     if guard:
         return guard
 
+    uid = _uid()
     with get_conn() as conn:
-        ok, msg, count = svc.populate_month_from_templates(conn, month_year)
+        ok, msg, count = svc.populate_month_from_templates(conn, uid, month_year)
         if ok:
             conn.commit()
         return jsonify({"ok": ok, "message": msg, "added": count}), (200 if ok else 400)
@@ -278,8 +292,9 @@ def api_copy_month(month_year: str, src_month: str):
     if guard:
         return guard
 
+    uid = _uid()
     with get_conn() as conn:
-        ok, msg, count = svc.copy_month(conn, src_month, month_year)
+        ok, msg, count = svc.copy_month(conn, uid, src_month, month_year)
         if ok:
             conn.commit()
         return jsonify({"ok": ok, "message": msg, "added": count}), (200 if ok else 400)
@@ -295,12 +310,13 @@ def api_set_starting_balance(month_year: str):
     if guard:
         return guard
 
+    uid = _uid()
     body = request.get_json(force=True) or {}
     amount = body.get("starting_amount", 0)
     notes = body.get("notes")
 
     with get_conn() as conn:
-        ok, msg = svc.set_starting_balance(conn, month_year, amount, notes)
+        ok, msg = svc.set_starting_balance(conn, uid, month_year, amount, notes)
         if ok:
             conn.commit()
         return jsonify({"ok": ok, "message": msg}), (200 if ok else 400)
@@ -320,9 +336,10 @@ def api_create_entry():
     if guard:
         return guard
 
+    uid = _uid()
     data = request.get_json(force=True) or {}
     with get_conn() as conn:
-        ok, msg, new_id = svc.create_entry(conn, data)
+        ok, msg, new_id = svc.create_entry(conn, uid, data)
         if ok:
             conn.commit()
         return jsonify({"ok": ok, "message": msg, "id": new_id}), (201 if ok else 400)
@@ -334,9 +351,10 @@ def api_update_entry(entry_id: int):
     if guard:
         return guard
 
+    uid = _uid()
     data = request.get_json(force=True) or {}
     with get_conn() as conn:
-        ok, msg = svc.update_entry(conn, entry_id, data)
+        ok, msg = svc.update_entry(conn, uid, entry_id, data)
         if ok:
             conn.commit()
         return jsonify({"ok": ok, "message": msg}), (200 if ok else 400)
@@ -348,8 +366,9 @@ def api_delete_entry(entry_id: int):
     if guard:
         return guard
 
+    uid = _uid()
     with get_conn() as conn:
-        ok, msg = svc.delete_entry(conn, entry_id)
+        ok, msg = svc.delete_entry(conn, uid, entry_id)
         if ok:
             conn.commit()
         return jsonify({"ok": ok, "message": msg}), (200 if ok else 404)
@@ -365,6 +384,7 @@ def api_settle_entry(entry_id: int):
     if guard:
         return guard
 
+    uid = _uid()
     body = request.get_json(force=True) or {}
     actual = body.get("actual_amount")
     txn_date = body.get("transaction_date")
@@ -373,7 +393,7 @@ def api_settle_entry(entry_id: int):
         return jsonify({"ok": False, "error": "actual_amount is required"}), 400
 
     with get_conn() as conn:
-        ok, msg = svc.settle_entry(conn, entry_id, actual, txn_date)
+        ok, msg = svc.settle_entry(conn, uid, entry_id, actual, txn_date)
         if ok:
             conn.commit()
         return jsonify({"ok": ok, "message": msg}), (200 if ok else 400)
@@ -386,8 +406,9 @@ def api_unsettle_entry(entry_id: int):
     if guard:
         return guard
 
+    uid = _uid()
     with get_conn() as conn:
-        ok, msg = svc.unsettle_entry(conn, entry_id)
+        ok, msg = svc.unsettle_entry(conn, uid, entry_id)
         if ok:
             conn.commit()
         return jsonify({"ok": ok, "message": msg}), (200 if ok else 400)
@@ -399,11 +420,12 @@ def api_unsettle_entry(entry_id: int):
 
 @personal_budget_bp.route("/api/statements/upload", methods=["POST"])
 def api_upload_statement():
-    """Upload a bank statement CSV."""
+    """Upload a bank statement CSV for the current user."""
     guard = _auth()
     if guard:
         return guard
 
+    uid = _uid()
     file = request.files.get("statement_file") or request.files.get("file")
     if not file or not file.filename:
         return jsonify({"ok": False, "error": "No file uploaded"}), 400
@@ -416,6 +438,7 @@ def api_upload_statement():
         with get_conn() as conn:
             ok, msg, data = svc.import_bank_statement(
                 conn,
+                uid,
                 file_content=content_bytes,
                 filename=file.filename,
                 bank_name=bank_name,
@@ -431,25 +454,27 @@ def api_upload_statement():
 
 @personal_budget_bp.route("/api/statements", methods=["GET"])
 def api_list_statements():
-    """List all uploaded statements."""
+    """List all uploaded statements for the current user."""
     guard = _auth()
     if guard:
         return guard
 
+    uid = _uid()
     with get_conn() as conn:
-        statements = svc.get_bank_statements(conn)
+        statements = svc.get_bank_statements(conn, uid)
     return jsonify({"ok": True, "statements": statements})
 
 
 @personal_budget_bp.route("/api/statements/<int:statement_id>", methods=["DELETE"])
 def api_delete_statement(statement_id: int):
-    """Delete a bank statement and its transactions."""
+    """Delete a bank statement and its transactions for the current user."""
     guard = _auth()
     if guard:
         return guard
 
+    uid = _uid()
     with get_conn() as conn:
-        ok, msg = svc.delete_bank_statement(conn, statement_id)
+        ok, msg = svc.delete_bank_statement(conn, uid, statement_id)
         if ok:
             conn.commit()
             event_backup("pb:statement_delete")
@@ -458,11 +483,12 @@ def api_delete_statement(statement_id: int):
 
 @personal_budget_bp.route("/api/bank-transactions", methods=["GET"])
 def api_list_bank_transactions():
-    """Query bank transactions with filters."""
+    """Query bank transactions with filters for the current user."""
     guard = _auth()
     if guard:
         return guard
 
+    uid = _uid()
     statement_id = request.args.get("statement_id", type=int)
     start_date = request.args.get("start_date")
     end_date = request.args.get("end_date")
@@ -481,6 +507,7 @@ def api_list_bank_transactions():
     with get_conn() as conn:
         txs = svc.get_bank_transactions(
             conn,
+            uid,
             statement_id=statement_id,
             start_date=start_date,
             end_date=end_date,
@@ -492,6 +519,7 @@ def api_list_bank_transactions():
         )
         summary = svc.get_bank_transactions_summary(
             conn,
+            uid,
             statement_id=statement_id,
             start_date=start_date,
             end_date=end_date,
@@ -517,11 +545,12 @@ def api_list_bank_transactions():
 
 @personal_budget_bp.route("/api/bank-analytics", methods=["GET"])
 def api_get_bank_analytics():
-    """Get KPI summary and category breakdowns."""
+    """Get KPI summary and category breakdowns for the current user."""
     guard = _auth()
     if guard:
         return guard
 
+    uid = _uid()
     statement_id = request.args.get("statement_id", type=int)
     start_date = request.args.get("start_date")
     end_date = request.args.get("end_date")
@@ -531,6 +560,7 @@ def api_get_bank_analytics():
     with get_conn() as conn:
         analytics = svc.get_bank_analytics(
             conn,
+            uid,
             statement_id=statement_id,
             start_date=start_date,
             end_date=end_date,
@@ -542,12 +572,13 @@ def api_get_bank_analytics():
 
 @personal_budget_bp.route("/api/bank-categories", methods=["GET"])
 def api_get_bank_categories():
-    """Get list of distinct bank categories."""
+    """Get list of distinct bank categories for the current user."""
     guard = _auth()
     if guard:
         return guard
 
+    uid = _uid()
     with get_conn() as conn:
-        categories = svc.get_bank_categories(conn)
+        categories = svc.get_bank_categories(conn, uid)
     return jsonify({"ok": True, "categories": categories})
 

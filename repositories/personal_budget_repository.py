@@ -59,30 +59,33 @@ def init_pb_tables(conn: sqlite3.Connection) -> None:
 
 def list_templates(
     conn: sqlite3.Connection,
+    user_id: int,
     only_active: bool = False,
 ) -> list[dict]:
-    """Return all templates, optionally filtered to active ones only."""
+    """Return all templates for a user, optionally filtered to active ones only."""
     if only_active:
         rows = conn.execute(
-            "SELECT * FROM pb_templates WHERE is_active = 1 ORDER BY type, title"
+            "SELECT * FROM pb_templates WHERE user_id = ? AND is_active = 1 ORDER BY type, title",
+            (user_id,)
         ).fetchall()
     else:
         rows = conn.execute(
-            "SELECT * FROM pb_templates ORDER BY type, title"
+            "SELECT * FROM pb_templates WHERE user_id = ? ORDER BY type, title",
+            (user_id,)
         ).fetchall()
     return _rows_to_list(rows)
 
 
-def get_template(conn: sqlite3.Connection, template_id: int) -> Optional[dict]:
+def get_template(conn: sqlite3.Connection, user_id: int, template_id: int) -> Optional[dict]:
     row = conn.execute(
-        "SELECT * FROM pb_templates WHERE id = ?", (template_id,)
+        "SELECT * FROM pb_templates WHERE id = ? AND user_id = ?", (template_id, user_id)
     ).fetchone()
     return _row_to_dict(row) if row else None
 
 
-def create_template(conn: sqlite3.Connection, data: dict[str, Any]) -> int:
+def create_template(conn: sqlite3.Connection, user_id: int, data: dict[str, Any]) -> int:
     """
-    Insert a new template.  Returns the new row id.
+    Insert a new template for a user.  Returns the new row id.
     Required keys: title, type.
     Optional keys: default_amount, default_day_of_month, category, is_active.
     """
@@ -90,11 +93,12 @@ def create_template(conn: sqlite3.Connection, data: dict[str, Any]) -> int:
     cur = conn.execute(
         """
         INSERT INTO pb_templates
-            (title, type, default_amount, default_day_of_month, category, is_active,
+            (user_id, title, type, default_amount, default_day_of_month, category, is_active,
              created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
+            user_id,
             data["title"],
             data["type"],
             data.get("default_amount", 0),
@@ -109,10 +113,10 @@ def create_template(conn: sqlite3.Connection, data: dict[str, Any]) -> int:
 
 
 def update_template(
-    conn: sqlite3.Connection, template_id: int, data: dict[str, Any]
+    conn: sqlite3.Connection, user_id: int, template_id: int, data: dict[str, Any]
 ) -> bool:
     """
-    Update allowed fields on a template.  Returns True if a row was changed.
+    Update allowed fields on a template for a user.  Returns True if a row was changed.
     """
     allowed = {
         "title", "type", "default_amount", "default_day_of_month",
@@ -124,17 +128,17 @@ def update_template(
 
     fields["updated_at"] = _now_iso()
     set_clause = ", ".join(f"{k} = ?" for k in fields)
-    values = list(fields.values()) + [template_id]
+    values = list(fields.values()) + [template_id, user_id]
 
     cur = conn.execute(
-        f"UPDATE pb_templates SET {set_clause} WHERE id = ?", values
+        f"UPDATE pb_templates SET {set_clause} WHERE id = ? AND user_id = ?", values
     )
     return cur.rowcount > 0
 
 
-def delete_template(conn: sqlite3.Connection, template_id: int) -> bool:
-    """Hard-delete a template.  Returns True if a row was removed."""
-    cur = conn.execute("DELETE FROM pb_templates WHERE id = ?", (template_id,))
+def delete_template(conn: sqlite3.Connection, user_id: int, template_id: int) -> bool:
+    """Hard-delete a template for a user.  Returns True if a row was removed."""
+    cur = conn.execute("DELETE FROM pb_templates WHERE id = ? AND user_id = ?", (template_id, user_id))
     return cur.rowcount > 0
 
 
@@ -144,30 +148,31 @@ def delete_template(conn: sqlite3.Connection, template_id: int) -> bool:
 
 def list_entries_for_month(
     conn: sqlite3.Connection,
+    user_id: int,
     month_year: str,
 ) -> list[dict]:
-    """Return all entries for a given YYYY-MM month, ordered type then title."""
+    """Return all entries for a user for a given YYYY-MM month, ordered type then title."""
     rows = conn.execute(
         """
         SELECT * FROM pb_monthly_entries
-        WHERE month_year = ?
-        ORDER BY type DESC, title   -- 'OUT' before 'IN' alphabetically; adjust if needed
+        WHERE user_id = ? AND month_year = ?
+        ORDER BY type DESC, title
         """,
-        (month_year,),
+        (user_id, month_year),
     ).fetchall()
     return _rows_to_list(rows)
 
 
-def get_entry(conn: sqlite3.Connection, entry_id: int) -> Optional[dict]:
+def get_entry(conn: sqlite3.Connection, user_id: int, entry_id: int) -> Optional[dict]:
     row = conn.execute(
-        "SELECT * FROM pb_monthly_entries WHERE id = ?", (entry_id,)
+        "SELECT * FROM pb_monthly_entries WHERE id = ? AND user_id = ?", (entry_id, user_id)
     ).fetchone()
     return _row_to_dict(row) if row else None
 
 
-def create_entry(conn: sqlite3.Connection, data: dict[str, Any]) -> int:
+def create_entry(conn: sqlite3.Connection, user_id: int, data: dict[str, Any]) -> int:
     """
-    Insert a new monthly entry.  Returns the new row id.
+    Insert a new monthly entry for a user.  Returns the new row id.
     Required keys: month_year, title, type.
     Optional keys: estimated_amount, actual_amount, status, transaction_date,
                    category, template_id, notes.
@@ -176,12 +181,13 @@ def create_entry(conn: sqlite3.Connection, data: dict[str, Any]) -> int:
     cur = conn.execute(
         """
         INSERT INTO pb_monthly_entries
-            (month_year, title, type, estimated_amount, actual_amount,
+            (user_id, month_year, title, type, estimated_amount, actual_amount,
              status, transaction_date, category, template_id, notes,
              created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
+            user_id,
             data["month_year"],
             data["title"],
             data["type"],
@@ -200,10 +206,10 @@ def create_entry(conn: sqlite3.Connection, data: dict[str, Any]) -> int:
 
 
 def update_entry(
-    conn: sqlite3.Connection, entry_id: int, data: dict[str, Any]
+    conn: sqlite3.Connection, user_id: int, entry_id: int, data: dict[str, Any]
 ) -> bool:
     """
-    Update allowed fields on a monthly entry.  Returns True if a row was changed.
+    Update allowed fields on a monthly entry for a user.  Returns True if a row was changed.
     """
     allowed = {
         "title", "type", "estimated_amount", "actual_amount",
@@ -215,17 +221,17 @@ def update_entry(
 
     fields["updated_at"] = _now_iso()
     set_clause = ", ".join(f"{k} = ?" for k in fields)
-    values = list(fields.values()) + [entry_id]
+    values = list(fields.values()) + [entry_id, user_id]
 
     cur = conn.execute(
-        f"UPDATE pb_monthly_entries SET {set_clause} WHERE id = ?", values
+        f"UPDATE pb_monthly_entries SET {set_clause} WHERE id = ? AND user_id = ?", values
     )
     return cur.rowcount > 0
 
 
-def delete_entry(conn: sqlite3.Connection, entry_id: int) -> bool:
-    """Hard-delete a monthly entry.  Returns True if a row was removed."""
-    cur = conn.execute("DELETE FROM pb_monthly_entries WHERE id = ?", (entry_id,))
+def delete_entry(conn: sqlite3.Connection, user_id: int, entry_id: int) -> bool:
+    """Hard-delete a monthly entry for a user.  Returns True if a row was removed."""
+    cur = conn.execute("DELETE FROM pb_monthly_entries WHERE id = ? AND user_id = ?", (entry_id, user_id))
     return cur.rowcount > 0
 
 
@@ -239,15 +245,16 @@ def entries_exist_for_month(conn: sqlite3.Connection, month_year: str) -> bool:
 
 
 def bulk_create_entries(
-    conn: sqlite3.Connection, rows: list[dict[str, Any]]
+    conn: sqlite3.Connection, user_id: int, rows: list[dict[str, Any]]
 ) -> int:
     """
-    Insert multiple entries in one shot.  Returns count of inserted rows.
+    Insert multiple entries for a user in one shot.  Returns count of inserted rows.
     Each dict must satisfy the same contract as create_entry().
     """
     now = _now_iso()
     data_tuples = [
         (
+            user_id,
             r["month_year"],
             r["title"],
             r["type"],
@@ -266,10 +273,10 @@ def bulk_create_entries(
     conn.executemany(
         """
         INSERT INTO pb_monthly_entries
-            (month_year, title, type, estimated_amount, actual_amount,
+            (user_id, month_year, title, type, estimated_amount, actual_amount,
              status, transaction_date, category, template_id, notes,
              created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         data_tuples,
     )
@@ -281,38 +288,39 @@ def bulk_create_entries(
 # ===========================================================================
 
 def get_starting_balance(
-    conn: sqlite3.Connection, month_year: str
+    conn: sqlite3.Connection, user_id: int, month_year: str
 ) -> Optional[dict]:
-    """Return the starting balance row for a month, or None."""
+    """Return the starting balance row for a user and month, or None."""
     row = conn.execute(
-        "SELECT * FROM pb_starting_balances WHERE month_year = ?",
-        (month_year,),
+        "SELECT * FROM pb_starting_balances WHERE user_id = ? AND month_year = ?",
+        (user_id, month_year),
     ).fetchone()
     return _row_to_dict(row) if row else None
 
 
 def upsert_starting_balance(
     conn: sqlite3.Connection,
+    user_id: int,
     month_year: str,
     starting_amount: float,
     notes: Optional[str] = None,
 ) -> None:
     """
-    Insert or update the starting balance for a month.
+    Insert or update the starting balance for a user and month.
     ON CONFLICT updates amount, notes, and updated_at.
     """
     now = _now_iso()
     conn.execute(
         """
         INSERT INTO pb_starting_balances
-            (month_year, starting_amount, notes, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT(month_year) DO UPDATE SET
+            (user_id, month_year, starting_amount, notes, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(user_id, month_year) DO UPDATE SET
             starting_amount = excluded.starting_amount,
             notes           = excluded.notes,
             updated_at      = excluded.updated_at
         """,
-        (month_year, starting_amount, notes, now, now),
+        (user_id, month_year, starting_amount, notes, now, now),
     )
 
 
@@ -322,20 +330,22 @@ def upsert_starting_balance(
 
 def create_bank_statement(
     conn: sqlite3.Connection,
+    user_id: int,
     statement_data: dict[str, Any],
 ) -> int:
-    """Create a new statement header record and return its primary key ID."""
+    """Create a new statement header record for a user and return its primary key ID."""
     now = _now_iso()
     cursor = conn.execute(
         """
         INSERT INTO pb_bank_statements
-            (bank_name, account_name, filename, file_hash,
+            (user_id, bank_name, account_name, filename, file_hash,
              start_date, end_date, transaction_count,
              total_money_in, total_money_out, net_flow, currency,
              created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
+            user_id,
             statement_data.get("bank_name", "monzo"),
             statement_data.get("account_name"),
             statement_data["filename"],
@@ -355,41 +365,44 @@ def create_bank_statement(
 
 
 def get_bank_statement(
-    conn: sqlite3.Connection, statement_id: int
+    conn: sqlite3.Connection, user_id: int, statement_id: int
 ) -> Optional[dict]:
-    """Fetch a single statement by ID."""
+    """Fetch a single statement by ID for a user."""
     row = conn.execute(
-        "SELECT * FROM pb_bank_statements WHERE id = ?",
-        (statement_id,),
+        "SELECT * FROM pb_bank_statements WHERE id = ? AND user_id = ?",
+        (statement_id, user_id),
     ).fetchone()
     return _row_to_dict(row) if row else None
 
 
-def list_bank_statements(conn: sqlite3.Connection) -> list[dict]:
-    """List all uploaded statements ordered by created_at descending."""
+def list_bank_statements(conn: sqlite3.Connection, user_id: int) -> list[dict]:
+    """List all uploaded statements for a user ordered by created_at descending."""
     rows = conn.execute(
         """
         SELECT * FROM pb_bank_statements
+        WHERE user_id = ?
         ORDER BY created_at DESC, id DESC
-        """
+        """,
+        (user_id,)
     ).fetchall()
     return _rows_to_list(rows)
 
 
 def find_overlapping_statements(
     conn: sqlite3.Connection,
+    user_id: int,
     bank_name: str,
     start_date: str,
     end_date: str,
     exclude_id: Optional[int] = None,
 ) -> list[dict]:
     """
-    Return existing statements for the same bank whose date range overlaps
+    Return existing statements for a user and bank whose date range overlaps
     [start_date, end_date].  Two ranges overlap when:
         existing.start_date <= end_date AND existing.end_date >= start_date
     Optionally exclude a specific statement (useful right after creating one).
     """
-    params: list[Any] = [bank_name, end_date, start_date]
+    params: list[Any] = [user_id, bank_name, end_date, start_date]
     exclude_clause = ""
     if exclude_id is not None:
         exclude_clause = "AND id != ?"
@@ -398,7 +411,8 @@ def find_overlapping_statements(
     rows = conn.execute(
         f"""
         SELECT * FROM pb_bank_statements
-        WHERE bank_name = ?
+        WHERE user_id = ?
+          AND bank_name = ?
           AND start_date IS NOT NULL
           AND end_date IS NOT NULL
           AND start_date <= ?
@@ -411,25 +425,26 @@ def find_overlapping_statements(
     return _rows_to_list(rows)
 
 
-def delete_bank_statement(conn: sqlite3.Connection, statement_id: int) -> bool:
-    """Delete a bank statement and its associated transactions."""
+def delete_bank_statement(conn: sqlite3.Connection, user_id: int, statement_id: int) -> bool:
+    """Delete a bank statement and its associated transactions for a user."""
     conn.execute(
-        "DELETE FROM pb_bank_transactions WHERE statement_id = ?",
-        (statement_id,),
+        "DELETE FROM pb_bank_transactions WHERE statement_id = ? AND user_id = ?",
+        (statement_id, user_id),
     )
     cursor = conn.execute(
-        "DELETE FROM pb_bank_statements WHERE id = ?",
-        (statement_id,),
+        "DELETE FROM pb_bank_statements WHERE id = ? AND user_id = ?",
+        (statement_id, user_id),
     )
     return cursor.rowcount > 0
 
 
 def update_bank_statement_summary(
     conn: sqlite3.Connection,
+    user_id: int,
     statement_id: int,
     summary: dict[str, Any],
 ) -> None:
-    """Update aggregated stats on an existing statement."""
+    """Update aggregated stats on an existing statement for a user."""
     now = _now_iso()
     conn.execute(
         """
@@ -441,7 +456,7 @@ def update_bank_statement_summary(
             total_money_out   = ?,
             net_flow          = ?,
             updated_at        = ?
-        WHERE id = ?
+        WHERE id = ? AND user_id = ?
         """,
         (
             summary.get("start_date"),
@@ -452,6 +467,7 @@ def update_bank_statement_summary(
             float(summary.get("net_flow", 0.0)),
             now,
             statement_id,
+            user_id,
         ),
     )
 
@@ -462,12 +478,13 @@ def update_bank_statement_summary(
 
 def insert_bank_transactions(
     conn: sqlite3.Connection,
+    user_id: int,
     statement_id: int,
     bank_name: str,
     transactions: list[dict[str, Any]],
 ) -> tuple[int, int]:
     """
-    Insert a list of normalized bank transactions for a statement.
+    Insert a list of normalized bank transactions for a statement for a user.
     Skips duplicate external_ids if they already exist for the bank.
     Returns (inserted_count, skipped_duplicate_count).
     """
@@ -476,8 +493,8 @@ def insert_bank_transactions(
 
     # Fetch existing external_ids for deduplication
     existing_rows = conn.execute(
-        "SELECT external_id FROM pb_bank_transactions WHERE bank_name = ? AND external_id IS NOT NULL",
-        (bank_name,),
+        "SELECT external_id FROM pb_bank_transactions WHERE bank_name = ? AND user_id = ? AND external_id IS NOT NULL",
+        (bank_name, user_id),
     ).fetchall()
     existing_ext_ids: set[str] = {r[0] for r in existing_rows if r[0]}
 
@@ -501,6 +518,7 @@ def insert_bank_transactions(
         )
 
         to_insert.append((
+            user_id,
             statement_id,
             bank_name,
             ext_id,
@@ -531,7 +549,7 @@ def insert_bank_transactions(
         conn.executemany(
             """
             INSERT INTO pb_bank_transactions
-                (statement_id, bank_name, external_id,
+                (user_id, statement_id, bank_name, external_id,
                  transaction_date, transaction_time, datetime,
                  type, name, emoji, category,
                  amount, currency, local_amount, local_currency,
@@ -548,6 +566,7 @@ def insert_bank_transactions(
 
 def list_bank_transactions(
     conn: sqlite3.Connection,
+    user_id: int,
     statement_id: Optional[int] = None,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
@@ -557,9 +576,9 @@ def list_bank_transactions(
     limit: int = 500,
     offset: int = 0,
 ) -> list[dict]:
-    """Query bank transactions with flexible filters and pagination."""
-    clauses: list[str] = []
-    params: list[Any] = []
+    """Query bank transactions for a user with flexible filters and pagination."""
+    clauses: list[str] = ["user_id = ?"]
+    params: list[Any] = [user_id]
 
     if statement_id is not None:
         clauses.append("statement_id = ?")
@@ -587,7 +606,7 @@ def list_bank_transactions(
         clauses.append("(name LIKE ? OR notes LIKE ? OR description LIKE ? OR category LIKE ?)")
         params.extend([search_like, search_like, search_like, search_like])
 
-    where_sql = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    where_sql = "WHERE " + " AND ".join(clauses)
     params.extend([limit, offset])
 
     sql = f"""
@@ -602,6 +621,7 @@ def list_bank_transactions(
 
 def get_bank_transactions_summary(
     conn: sqlite3.Connection,
+    user_id: int,
     statement_id: Optional[int] = None,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
@@ -609,9 +629,9 @@ def get_bank_transactions_summary(
     tx_flow: Optional[str] = None,   # 'IN', 'OUT'
     search: Optional[str] = None,
 ) -> dict[str, Any]:
-    """Calculate aggregate totals (count, money_in, money_out, net_flow) for filtered transactions."""
-    clauses: list[str] = []
-    params: list[Any] = []
+    """Calculate aggregate totals (count, money_in, money_out, net_flow) for filtered transactions for a user."""
+    clauses: list[str] = ["user_id = ?"]
+    params: list[Any] = [user_id]
 
     if statement_id is not None:
         clauses.append("statement_id = ?")
@@ -639,7 +659,7 @@ def get_bank_transactions_summary(
         clauses.append("(name LIKE ? OR notes LIKE ? OR description LIKE ? OR category LIKE ?)")
         params.extend([search_like, search_like, search_like, search_like])
 
-    where_sql = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    where_sql = "WHERE " + " AND ".join(clauses)
 
     sql = f"""
         SELECT
@@ -896,15 +916,16 @@ def get_bank_analytics_summary(
     }
 
 
-def list_bank_categories(conn: sqlite3.Connection) -> list[str]:
-    """Return distinct categories from all bank transactions."""
+def list_bank_categories(conn: sqlite3.Connection, user_id: int) -> list[str]:
+    """Return distinct categories from all bank transactions for a user."""
     rows = conn.execute(
         """
         SELECT DISTINCT category
         FROM pb_bank_transactions
-        WHERE category IS NOT NULL AND TRIM(category) != ''
+        WHERE user_id = ? AND category IS NOT NULL AND TRIM(category) != ''
         ORDER BY category ASC
-        """
+        """,
+        (user_id,)
     ).fetchall()
     return [r[0] for r in rows if r[0]]
 

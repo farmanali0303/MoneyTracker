@@ -23,6 +23,7 @@ from models import User
 
 # Import the personal-budget blueprint
 from routes.personal_budget_routes import personal_budget_bp
+from routes.auth_routes import auth_bp
 from services.personal_budget_service import init_pb_tables
 
 
@@ -124,6 +125,7 @@ def load_session_token():
 # ============================================================
 
 app.register_blueprint(personal_budget_bp, url_prefix="/pb")
+app.register_blueprint(auth_bp)
 
 
 # ============================================================

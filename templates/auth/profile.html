@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Profile - MoneyTracker</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+</head>
+<body>
+    <div class="topbar">
+        <a href="/">MoneyTracker</a>
+        <a href="/pb/dashboard">Dashboard</a>
+        <a href="/pb/statements">Statements</a>
+        <a href="/pb/templates">Templates</a>
+        <a href="/auth/profile" class="active">Profile</a>
+        <a href="/logout">Logout</a>
+    </div>
+    <div class="container" style="max-width: 600px;">
+        <div class="card">
+            <div class="card-header">
+                <h3 style="margin: 0;">Profile</h3>
+            </div>
+            <div class="card-body">
+                <div style="margin-bottom: 24px;">
+                    <h4 style="margin-bottom: 16px;">Account Info</h4>
+                    <div style="display: grid; gap: 12px;">
+                        <div>
+                            <label style="font-size: 12px; color: var(--muted);">Username</label>
+                            <div style="font-weight: 600;">{{ user.username }}</div>
+                        </div>
+                        <div>
+                            <label style="font-size: 12px; color: var(--muted);">Email</label>
+                            <div style="font-weight: 600;">{{ user.email }}</div>
+                        </div>
+                        <div>
+                            <label style="font-size: 12px; color: var(--muted);">Role</label>
+                            <div style="font-weight: 600;">{{ user.role }}</div>
+                        </div>
+                        <div>
+                            <label style="font-size: 12px; color: var(--muted);">Member Since</label>
+                            <div style="font-weight: 600;">{{ user.created_at[:10] if user.created_at else '—' }}</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="border-top: 1px solid var(--border); padding-top: 24px; margin-bottom: 24px;">
+                    <h4 style="margin-bottom: 16px;">Change Password</h4>
+                    <form method="POST" action="/auth/profile">
+                        <input type="hidden" name="action" value="change_password">
+                        {% if errors %}
+                        <div style="margin-bottom: 16px; padding: 12px; background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.3); border-radius: 8px; color: #f87171; font-size: 14px;">
+                            {% for error in errors %}
+                            <div>{{ error }}</div>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                        <div style="margin-bottom: 16px;">
+                            <label class="form-label">Current Password</label>
+                            <input type="password" name="current_password" class="form-input" required autocomplete="current-password">
+                        </div>
+                        <div style="margin-bottom: 16px;">
+                            <label class="form-label">New Password</label>
+                            <input type="password" name="new_password" class="form-input" required autocomplete="new-password" minlength="8">
+                        </div>
+                        <div style="margin-bottom: 24px;">
+                            <label class="form-label">Confirm New Password</label>
+                            <input type="password" name="confirm_password" class="form-input" required autocomplete="new-password" minlength="8">
+                        </div>
+                        <button type="submit" class="btn">Update Password</button>
+                    </form>
+                </div>
+
+                <div style="border-top: 1px solid var(--border); padding-top: 24px;">
+                    <h4 style="margin-bottom: 16px;">Update Email</h4>
+                    <form method="POST" action="/auth/profile">
+                        <input type="hidden" name="action" value="update_email">
+                        <div style="margin-bottom: 24px;">
+                            <label class="form-label">New Email</label>
+                            <input type="email" name="email" class="form-input" required autocomplete="email" value="{{ user.email }}">
+                        </div>
+                        <button type="submit" class="btn">Update Email</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

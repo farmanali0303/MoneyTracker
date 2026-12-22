@@ -43,3 +43,10 @@ def require_admin():
     from flask import abort
     if not getattr(current_user, "is_global_admin", False):
         abort(403, description="Admin access required.")
+
+
+def get_current_user_id() -> int:
+    """Get the current authenticated user's ID."""
+    if current_user.is_authenticated:
+        return current_user.id
+    raise RuntimeError("No authenticated user")

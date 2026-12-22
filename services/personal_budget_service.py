@@ -68,21 +68,22 @@ def init_pb_tables(conn: sqlite3.Connection) -> None:
 
 def get_templates(
     conn: sqlite3.Connection,
+    user_id: int,
     only_active: bool = False,
 ) -> list[dict]:
-    """Return templates, optionally filtered to active ones."""
-    return repo.list_templates(conn, only_active=only_active)
+    """Return templates for a user, optionally filtered to active ones."""
+    return repo.list_templates(conn, user_id, only_active=only_active)
 
 
-def get_template(conn: sqlite3.Connection, template_id: int) -> Optional[dict]:
-    return repo.get_template(conn, template_id)
+def get_template(conn: sqlite3.Connection, user_id: int, template_id: int) -> Optional[dict]:
+    return repo.get_template(conn, user_id, template_id)
 
 
 def create_template(
-    conn: sqlite3.Connection, data: dict[str, Any]
+    conn: sqlite3.Connection, user_id: int, data: dict[str, Any]
 ) -> Tuple[bool, str, Optional[int]]:
     """
-    Validate and create a recurring template.
+    Validate and create a recurring template for a user.
     Returns (ok, message, new_id).
     """
     title = (data.get("title") or "").strip()
@@ -117,15 +118,15 @@ def create_template(
         "category": (data.get("category") or "").strip() or None,
         "is_active": int(bool(data.get("is_active", True))),
     }
-    new_id = repo.create_template(conn, payload)
+    new_id = repo.create_template(conn, user_id, payload)
     return True, "Template created", new_id
 
 
 def update_template(
-    conn: sqlite3.Connection, template_id: int, data: dict[str, Any]
+    conn: sqlite3.Connection, user_id: int, template_id: int, data: dict[str, Any]
 ) -> Tuple[bool, str]:
-    """Validate and update a template. Returns (ok, message)."""
-    existing = repo.get_template(conn, template_id)
+    """Validate and update a template for a user. Returns (ok, message)."""
+    existing = repo.get_template(conn, user_id, template_id)
     if not existing:
         return False, "Template not found"
 
@@ -157,18 +158,18 @@ def update_template(
         if not data["title"]:
             return False, "title cannot be empty"
 
-    changed = repo.update_template(conn, template_id, data)
+    changed = repo.update_template(conn, user_id, template_id, data)
     return True, "Template updated" if changed else "No changes made"
 
 
 def delete_template(
-    conn: sqlite3.Connection, template_id: int
+    conn: sqlite3.Connection, user_id: int, template_id: int
 ) -> Tuple[bool, str]:
-    """Hard-delete a template. Returns (ok, message)."""
-    existing = repo.get_template(conn, template_id)
+    """Hard-delete a template for a user. Returns (ok, message)."""
+    existing = repo.get_template(conn, user_id, template_id)
     if not existing:
         return False, "Template not found"
-    repo.delete_template(conn, template_id)
+    repo.delete_template(conn, user_id, template_id)
     return True, "Template deleted"
 
 
@@ -177,10 +178,10 @@ def delete_template(
 # ===========================================================================
 
 def get_month_data(
-    conn: sqlite3.Connection, month_year: str
+    conn: sqlite3.Connection, user_id: int, month_year: str
 ) -> Tuple[bool, str, Optional[dict]]:
     """
-    Return a full month view:
+    Return a full month view for a user:
       - entries (list)
       - starting_balance (dict or None)
       - summary: {
@@ -196,8 +197,8 @@ def get_month_data(
     if not ok:
         return False, msg, None
 
-    entries = repo.list_entries_for_month(conn, month_year)
-    balance_row = repo.get_starting_balance(conn, month_year)
+    entries = repo.list_entries_for_month(conn, user_id, month_year)
+    balance_row = repo.get_starting_balance(conn, user_id, month_year)
     starting_amount = float(balance_row["starting_amount"]) if balance_row else 0.0
 
     # Compute summary
@@ -257,9 +258,9 @@ def get_month_data(
 
 
 def create_entry(
-    conn: sqlite3.Connection, data: dict[str, Any]
+    conn: sqlite3.Connection, user_id: int, data: dict[str, Any]
 ) -> Tuple[bool, str, Optional[int]]:
-    """Validate and create a monthly entry. Returns (ok, message, new_id)."""
+    """Validate and create a monthly entry for a user. Returns (ok, message, new_id)."""
     ok, msg = _validate_month(data.get("month_year", ""))
     if not ok:
         return False, msg, None
@@ -308,15 +309,15 @@ def create_entry(
         "template_id": data.get("template_id"),
         "notes": (data.get("notes") or "").strip() or None,
     }
-    new_id = repo.create_entry(conn, payload)
+    new_id = repo.create_entry(conn, user_id, payload)
     return True, "Entry created", new_id
 
 
 def update_entry(
-    conn: sqlite3.Connection, entry_id: int, data: dict[str, Any]
+    conn: sqlite3.Connection, user_id: int, entry_id: int, data: dict[str, Any]
 ) -> Tuple[bool, str]:
-    """Validate and update a monthly entry. Returns (ok, message)."""
-    existing = repo.get_entry(conn, entry_id)
+    """Validate and update a monthly entry for a user. Returns (ok, message)."""
+    existing = repo.get_entry(conn, user_id, entry_id)
     if not existing:
         return False, "Entry not found"
 
@@ -348,32 +349,33 @@ def update_entry(
         if not data["title"]:
             return False, "title cannot be empty"
 
-    repo.update_entry(conn, entry_id, data)
+    repo.update_entry(conn, user_id, entry_id, data)
     return True, "Entry updated"
 
 
 def delete_entry(
-    conn: sqlite3.Connection, entry_id: int
+    conn: sqlite3.Connection, user_id: int, entry_id: int
 ) -> Tuple[bool, str]:
-    """Hard-delete a monthly entry. Returns (ok, message)."""
-    existing = repo.get_entry(conn, entry_id)
+    """Hard-delete a monthly entry for a user. Returns (ok, message)."""
+    existing = repo.get_entry(conn, user_id, entry_id)
     if not existing:
         return False, "Entry not found"
-    repo.delete_entry(conn, entry_id)
+    repo.delete_entry(conn, user_id, entry_id)
     return True, "Entry deleted"
 
 
 def settle_entry(
     conn: sqlite3.Connection,
+    user_id: int,
     entry_id: int,
     actual_amount: float,
     transaction_date: Optional[str] = None,
 ) -> Tuple[bool, str]:
     """
-    Mark an entry as SETTLED with its actual amount.
+    Mark an entry as SETTLED with its actual amount for a user.
     transaction_date defaults to today (UTC) if not provided.
     """
-    existing = repo.get_entry(conn, entry_id)
+    existing = repo.get_entry(conn, user_id, entry_id)
     if not existing:
         return False, "Entry not found"
 
@@ -387,7 +389,7 @@ def settle_entry(
     if transaction_date is None:
         transaction_date = date.today().isoformat()
 
-    repo.update_entry(conn, entry_id, {
+    repo.update_entry(conn, user_id, entry_id, {
         "status": "SETTLED",
         "actual_amount": actual,
         "transaction_date": transaction_date,
@@ -396,16 +398,16 @@ def settle_entry(
 
 
 def unsettle_entry(
-    conn: sqlite3.Connection, entry_id: int
+    conn: sqlite3.Connection, user_id: int, entry_id: int
 ) -> Tuple[bool, str]:
-    """Revert a SETTLED entry back to EXPECTED, clearing actuals."""
-    existing = repo.get_entry(conn, entry_id)
+    """Revert a SETTLED entry back to EXPECTED for a user, clearing actuals."""
+    existing = repo.get_entry(conn, user_id, entry_id)
     if not existing:
         return False, "Entry not found"
     if existing["status"] != "SETTLED":
         return False, "Entry is not settled"
 
-    repo.update_entry(conn, entry_id, {
+    repo.update_entry(conn, user_id, entry_id, {
         "status": "EXPECTED",
         "actual_amount": None,
         "transaction_date": None,
@@ -418,10 +420,10 @@ def unsettle_entry(
 # ===========================================================================
 
 def populate_month_from_templates(
-    conn: sqlite3.Connection, month_year: str
+    conn: sqlite3.Connection, user_id: int, month_year: str
 ) -> Tuple[bool, str, int]:
     """
-    Auto-populate a target month from all active pb_templates.
+    Auto-populate a target month from all active pb_templates for a user.
 
     Behaviour:
       - Idempotent: if entries already exist for this month,
@@ -433,12 +435,12 @@ def populate_month_from_templates(
     if not ok:
         return False, msg, 0
 
-    templates = repo.list_templates(conn, only_active=True)
+    templates = repo.list_templates(conn, user_id, only_active=True)
     if not templates:
         return True, "No active templates found", 0
 
     # Find which template_ids are already represented this month
-    existing = repo.list_entries_for_month(conn, month_year)
+    existing = repo.list_entries_for_month(conn, user_id, month_year)
     existing_template_ids = {
         e["template_id"] for e in existing if e["template_id"] is not None
     }
@@ -463,17 +465,18 @@ def populate_month_from_templates(
     if not to_create:
         return True, "All templates already have entries for this month", 0
 
-    count = repo.bulk_create_entries(conn, to_create)
+    count = repo.bulk_create_entries(conn, user_id, to_create)
     return True, f"{count} entries created from templates", count
 
 
 def copy_month(
     conn: sqlite3.Connection,
+    user_id: int,
     source_month: str,
     target_month: str,
 ) -> Tuple[bool, str, int]:
     """
-    Copy all entries from source_month into target_month.
+    Copy all entries from source_month into target_month for a user.
 
     Rules:
       - status is reset to 'EXPECTED'
@@ -495,11 +498,11 @@ def copy_month(
     if source_month == target_month:
         return False, "source and target months must differ", 0
 
-    source_entries = repo.list_entries_for_month(conn, source_month)
+    source_entries = repo.list_entries_for_month(conn, user_id, source_month)
     if not source_entries:
         return False, f"No entries found for {source_month}", 0
 
-    target_entries = repo.list_entries_for_month(conn, target_month)
+    target_entries = repo.list_entries_for_month(conn, user_id, target_month)
     existing_keys = {(e["title"], e["type"]) for e in target_entries}
 
     to_create = [
@@ -522,7 +525,7 @@ def copy_month(
     if not to_create:
         return True, f"All source entries already exist in {target_month}", 0
 
-    count = repo.bulk_create_entries(conn, to_create)
+    count = repo.bulk_create_entries(conn, user_id, to_create)
     return True, f"{count} entries copied from {source_month}", count
 
 
@@ -532,12 +535,13 @@ def copy_month(
 
 def set_starting_balance(
     conn: sqlite3.Connection,
+    user_id: int,
     month_year: str,
     starting_amount: float,
     notes: Optional[str] = None,
 ) -> Tuple[bool, str]:
     """
-    Upsert the starting balance for a month.
+    Upsert the starting balance for a user and month.
     Returns (ok, message).
     """
     ok, msg = _validate_month(month_year)
@@ -549,7 +553,7 @@ def set_starting_balance(
     except (TypeError, ValueError):
         return False, "starting_amount must be a number"
 
-    repo.upsert_starting_balance(conn, month_year, amount, notes)
+    repo.upsert_starting_balance(conn, user_id, month_year, amount, notes)
     return True, "Starting balance saved"
 
 
@@ -1069,13 +1073,14 @@ BANK_PARSERS = {
 
 def import_bank_statement(
     conn: sqlite3.Connection,
+    user_id: int,
     file_content: str | bytes,
     filename: str,
     bank_name: str = "auto",
     account_name: Optional[str] = None,
 ) -> Tuple[bool, str, dict[str, Any]]:
     """
-    Import and parse a bank statement (CSV or PDF), persisting statement metadata and transactions.
+    Import and parse a bank statement (CSV or PDF) for a user, persisting statement metadata and transactions.
     """
     if not file_content:
         return False, "Uploaded file is empty", {}
@@ -1150,9 +1155,10 @@ def import_bank_statement(
     net_flow = round(total_in - total_out, 2)
     currency = transactions[0].get("currency", "GBP") if transactions else "GBP"
 
-    # Create statement record
+    # Create statement record for user
     statement_id = repo.create_bank_statement(
         conn,
+        user_id,
         {
             "bank_name": final_bank_name,
             "account_name": account_name or default_account,
@@ -1171,6 +1177,7 @@ def import_bank_statement(
     # Insert transactions with deduplication
     inserted, skipped = repo.insert_bank_transactions(
         conn,
+        user_id,
         statement_id=statement_id,
         bank_name=final_bank_name,
         transactions=transactions,

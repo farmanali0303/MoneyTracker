@@ -1,92 +1,71 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ "Create User" if action == "create" else "Edit User" }} - MoneyTracker</title>
-    <link rel="stylesheet" href="/static/styles.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-</head>
-<body>
-    <div class="topbar">
-        <a href="/">MoneyTracker</a>
-        <a href="/pb/dashboard">Dashboard</a>
-        <a href="/pb/statements">Statements</a>
-        <a href="/pb/templates">Templates</a>
-        <a href="/auth/admin/users" class="active">Admin</a>
-        <a href="/logout">Logout</a>
+{% extends "pb_base.html" %}
+
+{% block content %}
+<div class="container" style="max-width: 500px; margin-top: 40px;">
+  <div class="card">
+    <div class="card-header">
+      <h3 style="margin: 0;">{{ "Create User" if action == "create" else "Edit User: " ~ user.username }}</h3>
     </div>
-    <div class="container" style="max-width: 500px; margin-top: 40px;">
-        <div class="card">
-            <div class="card-header">
-                <h3 style="margin: 0;">{{ "Create User" if action == "create" else "Edit User: " ~ user.username }}</h3>
-            </div>
-            <div class="card-body" style="padding: 24px;">
-                {% if errors %}
-                <div style="margin-bottom: 16px; padding: 12px; background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.3); border-radius: 8px; color: #f87171; font-size: 14px;">
-                    {% for error in errors %}
-                    <div>{{ error }}</div>
-                    {% endfor %}
-                </div>
-                {% endif %}
+    <div class="card-body" style="padding: 24px;">
+      {% if errors %}
+      <div style="margin-bottom: 16px; padding: 12px; background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.3); border-radius: 8px; color: #f87171; font-size: 14px;">
+        {% for error in errors %}<div>{{ error }}</div>{% endfor %}
+      </div>
+      {% endif %}
 
-                <form method="POST" action="{{ url_for('auth.admin_create_user') if action == 'create' else url_for('auth.admin_edit_user', user_id=user.id) }}">
-                    <div style="margin-bottom: 16px;">
-                        <label class="form-label">Username</label>
-                        <input type="text" name="username" class="form-input" {% if action == "edit" %}value="{{ user.username }}" readonly{% else %}required autocomplete="username"{% endif %}>
-                    </div>
-
-                    {% if action == "create" %}
-                    <div style="margin-bottom: 16px;">
-                        <label class="form-label">Email</label>
-                        <input type="email" name="email" class="form-input" required autocomplete="email" value="{{ email or '' }}">
-                    </div>
-                    {% else %}
-                    <div style="margin-bottom: 16px;">
-                        <label class="form-label">Email</label>
-                        <input type="email" name="email" class="form-input" required autocomplete="email" value="{{ user.email }}">
-                    </div>
-                    {% endif %}
-
-                    {% if action == "create" %}
-                    <div style="margin-bottom: 16px;">
-                        <label class="form-label">Password</label>
-                        <input type="password" name="password" class="form-input" required autocomplete="new-password" minlength="8">
-                    </div>
-                    {% endif %}
-
-                    <div style="margin-bottom: 16px;">
-                        <label class="form-label">Role</label>
-                        <select name="role" class="form-select" style="height: 38px;">
-                            <option value="viewer" {% if (user.role if user is defined else 'viewer') == 'viewer' %}selected{% endif %}>Viewer</option>
-                            <option value="admin" {% if (user.role if user is defined else 'viewer') == 'admin' %}selected{% endif %}>Admin</option>
-                        </select>
-                    </div>
-
-                    <div style="margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
-                        <input type="checkbox" name="is_global_admin" id="is_global_admin" {% if (user.is_global_admin if user is defined else 0) %}checked{% endif %} style="width: auto;">
-                        <label for="is_global_admin" style="margin: 0; font-weight: 500;">Global Admin</label>
-                    </div>
-
-                    <div style="margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
-                        <input type="checkbox" name="active" id="active" {% if (user.active if user is defined else 1) %}checked{% endif %} style="width: auto;">
-                        <label for="active" style="margin: 0; font-weight: 500;">Active</label>
-                    </div>
-
-                    {% if action == "create" %}
-                    <div style="display: flex; gap: 8px; justify-content: flex-end;">
-                        <a href="/auth/admin/users" class="btn btn-secondary">Cancel</a>
-                        <button type="submit" class="btn btn-primary">Create User</button>
-                    </div>
-                    {% else %}
-                    <div style="display: flex; gap: 8px; justify-content: flex-end;">
-                        <a href="/auth/admin/users" class="btn btn-secondary">Cancel</a>
-                        <button type="submit" class="btn btn-primary">Save Changes</button>
-                    </div>
-                    {% endif %}
-                </form>
-            </div>
+      <form method="POST" action="{{ url_for('auth.admin_create_user') if action == 'create' else url_for('auth.admin_edit_user', user_id=user.id) }}">
+        <div style="margin-bottom: 16px;">
+          <label class="form-label">Username</label>
+          <input type="text" name="username" class="form-input" {% if action == "edit" %}value="{{ user.username }}" readonly{% else %}required autocomplete="username"{% endif %}>
         </div>
+
+        {% if action == "create" %}
+        <div style="margin-bottom: 16px;">
+          <label class="form-label">Email</label>
+          <input type="email" name="email" class="form-input" required autocomplete="email" value="{{ email or '' }}">
+        </div>
+        {% else %}
+        <div style="margin-bottom: 16px;">
+          <label class="form-label">Email</label>
+          <input type="email" name="email" class="form-input" required autocomplete="email" value="{{ user.email }}">
+        </div>
+        {% endif %}
+
+        {% if action == "create" %}
+        <div style="margin-bottom: 16px;">
+          <label class="form-label">Password</label>
+          <input type="password" name="password" class="form-input" required autocomplete="new-password" minlength="8">
+        </div>
+        {% endif %}
+
+        <div style="margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
+          <input type="checkbox" name="role" class="form-select" style="height: 38px;">
+          <label class="form-label">Role</label>
+        </div>
+
+        <div style="margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
+          <input type="checkbox" name="is_global_admin" id="is_global_admin" {% if (user.is_global_admin if user is defined else 0) %}checked{% endif %} style="width: auto;">
+          <label for="is_global_admin" style="margin: 0; font-weight: 500;">Global Admin</label>
+        </div>
+
+        <div style="margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
+          <input type="checkbox" name="active" id="active" {% if (user.active if user is defined else 1) %}checked{% endif %} style="width: auto;">
+          <label for="active" style="margin: 0; font-weight: 500;">Active</label>
+        </div>
+
+        {% if action == "create" %}
+        <div style="display: flex; gap: 8px; justify-content: flex-end;">
+          <a href="/auth/admin/users" class="btn btn-secondary">Cancel</a>
+          <button type="submit" class="btn btn-primary">Create User</button>
+        </div>
+        {% else %}
+        <div style="display: flex; gap: 8px; justify-content: flex-end;">
+          <a href="/auth/admin/users" class="btn btn-secondary">Cancel</a>
+          <button type="submit" class="btn btn-primary">Save Changes</button>
+        </div>
+        {% endif %}
+      </form>
     </div>
-</body>
-</html>
+  </div>
+</div>
+{% endblock %}

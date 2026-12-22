@@ -31,49 +31,79 @@ body {
 }
 
 /* --- Topbar (pb_base.html) --- */
-.topbar { 
-  background: var(--bg-elevated); 
+.topbar {
+  background: var(--bg-elevated);
   border-bottom: 1px solid var(--border);
-  padding: 12px 24px; 
-  display: flex; 
-  align-items: center; 
-  gap: 24px;
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   position: sticky;
   top: 0;
   z-index: 100;
+  height: 60px;
 }
-.topbar a:first-child { 
-  font-weight: 700; 
-  font-size: 1.1rem; 
-  color: var(--accent); 
-  text-decoration: none; 
-  margin-right: auto; 
+
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 1.15rem;
+  color: var(--accent);
+  text-decoration: none;
 }
-.topbar a { 
-  color: var(--fg); 
-  text-decoration: none; 
-  padding: 8px 12px; 
-  border-radius: 6px; 
+
+.topbar-brand i {
+  font-size: 1.25rem;
+}
+
+.topbar-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.topbar-nav a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  text-decoration: none;
+  padding: 8px 14px;
+  border-radius: 8px;
   font-size: 14px;
   font-weight: 500;
-  transition: background 0.2s, color 0.2s;
+  transition: all 0.2s ease;
+  white-space: nowrap;
 }
-.topbar a:hover { 
-  background: var(--bg); 
-  color: var(--accent); 
+
+.topbar-nav a i {
+  font-size: 1rem;
 }
-.topbar a.active { 
-  color: var(--accent); 
-  background: rgba(99, 102, 241, 0.15); 
+
+.topbar-nav a:hover {
+  color: var(--fg);
+  background: rgba(255,255,255,0.05);
 }
-.topbar .btn-secondary { 
-  background: var(--bg); 
-  color: var(--fg); 
-  border: 1px solid var(--border); 
+
+.topbar-nav a.active {
+  color: var(--accent);
+  background: rgba(99, 102, 241, 0.15);
+  border-left: 3px solid var(--accent);
+  padding-left: 16px;
 }
-.topbar .btn-secondary:hover { 
-  background: var(--border); 
-  color: var(--fg); 
+
+.topbar-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.topbar-actions .btn-danger {
+  font-size: 13px;
+  padding: 8px 14px;
 }
 
 /* --- Container --- */

@@ -9,15 +9,25 @@
 </head>
 <body>
     <div class="topbar">
-        <a href="/">MoneyTracker</a>
-        <a href="/pb/dashboard">Dashboard</a>
-        <a href="/pb/statements">Statements</a>
-        <a href="/pb/templates">Templates</a>
-        <a href="/auth/profile">Profile</a>
+      <div class="topbar-brand">
+        <i class="bi bi-wallet2"></i>
+        <span>MoneyTracker</span>
+      </div>
+
+      <nav class="topbar-nav">
+        <a href="/" class="topbar-link active" data-page="/">Home</a>
+        <a href="/pb/dashboard" class="topbar-link {% if request.path == '/pb/dashboard' %}active{% endif %}" data-page="/pb/dashboard"><i class="bi bi-speedometer2"></i> Dashboard</a>
+        <a href="/pb/statements" class="topbar-link {% if request.path == '/pb/statements' %}active{% endif %}" data-page="/pb/statements"><i class="bi bi-file-earmark-text"></i> Statements</a>
+        <a href="/pb/templates" class="topbar-link {% if request.path == '/pb/templates' %}active{% endif %}" data-page="/pb/templates"><i class="bi bi-list-task"></i> Templates</a>
+        <a href="/auth/profile" class="topbar-link {% if request.path == '/auth/profile' %}active{% endif %}" data-page="/auth/profile"><i class="bi bi-person"></i> Profile</a>
         {% if current_user.is_global_admin %}
-        <a href="/auth/admin/users" class="active">Admin</a>
+        <a href="/auth/admin/users" class="topbar-link {% if request.path.startswith('/auth/admin') %}active{% endif %}" data-page="/auth/admin/users"><i class="bi bi-gear"></i> Admin</a>
         {% endif %}
-        <a href="/logout">Logout</a>
+      </nav>
+
+      <div class="topbar-actions">
+        <a href="/logout" class="btn btn-danger">Logout</a>
+      </div>
     </div>
     <div class="container">
         {% block content %}{% endblock %}

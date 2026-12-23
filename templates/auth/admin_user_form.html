@@ -38,9 +38,13 @@
         </div>
         {% endif %}
 
-        <div style="margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
-          <input type="checkbox" name="role" class="form-select" style="height: 38px;">
+        {% set current_role = role if role is defined else (user.role if user is defined else 'viewer') %}
+        <div style="margin-bottom: 16px;">
           <label class="form-label">Role</label>
+          <select name="role" class="form-select" style="height: 38px;">
+            <option value="viewer" {% if current_role == 'viewer' %}selected{% endif %}>Viewer</option>
+            <option value="admin" {% if current_role == 'admin' %}selected{% endif %}>Admin</option>
+          </select>
         </div>
 
         <div style="margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">

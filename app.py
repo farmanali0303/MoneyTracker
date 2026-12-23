@@ -55,7 +55,7 @@ def load_user(user_id: str):
 # Initialize database on startup
 with app.app_context():
     init_db()
-    # seed_if_empty()
+    seed_if_empty()
     with get_conn() as conn:
         init_pb_tables(conn)
 

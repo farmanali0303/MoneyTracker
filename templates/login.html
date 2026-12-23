@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Login - MoneyTracker</title>
     <link rel="stylesheet" href="/static/styles.css">
 </head>
@@ -13,11 +14,11 @@
                 <form method="POST" action="/login">
                     <div style="margin-bottom: 16px;">
                         <label class="form-label">Username</label>
-                        <input type="text" name="username" class="form-input" required autofocus>
+                        <input type="text" name="username" class="form-input" required autofocus autocomplete="username">
                     </div>
                     <div style="margin-bottom: 24px;">
                         <label class="form-label">Password</label>
-                        <input type="password" name="password" class="form-input" required>
+                        <input type="password" name="password" class="form-input" required autocomplete="password">
                     </div>
                     <button type="submit" class="btn" style="width: 100%; justify-content: center;">Login</button>
                 </form>

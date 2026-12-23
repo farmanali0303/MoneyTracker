@@ -554,3 +554,27 @@ h3 { color: var(--fg); font-size: 1rem; font-weight: 600; margin: 0; }
 .opacity-80 { opacity: 0.8; }
 .cursor-pointer { cursor: pointer; }
 .cursor-default { cursor: default; }
+
+/* --- Small Form Variants (for filter bars) --- */
+.form-input-sm, .form-select-sm {
+  height: 34px;
+  padding: 0 10px;
+  font-size: 13px;
+  border-radius: 6px;
+}
+
+/* --- Login/Register Page Responsive --- */
+@media (max-width: 600px) {
+  .container {
+    max-width: 100%;
+    padding: 16px;
+  }
+  .card {
+    border-radius: 8px;
+  }
+  .card-body {
+    padding: 20px;
+  }
+  h1 { font-size: 1.5rem; }
+  .btn { padding: 12px 20px; font-size: 14px; }
+}

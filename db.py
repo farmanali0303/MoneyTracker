@@ -36,7 +36,7 @@ def seed_if_empty():
         u = conn.execute("SELECT COUNT(*) AS n FROM users").fetchone()["n"]
         if u == 0:
             conn.execute(
-                "INSERT INTO users(username, password_hash, role, is_global_admin, active) "
-                "VALUES(?,?,?,?,1)",
-                ("admin", generate_password_hash("admin123"), "admin", 1),
+                "INSERT INTO users(username, email, password_hash, role, is_global_admin, active) "
+                "VALUES(?,?,?,?,?,1)",
+                ("admin", "admin@example.com", generate_password_hash("admin123"), "admin", 1),
             )

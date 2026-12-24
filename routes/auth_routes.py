@@ -4,13 +4,25 @@ Authentication and User Management Routes
 
 from __future__ import annotations
 
-from pathlib import Path
-
-from flask import Blueprint, jsonify, redirect, render_template, request, url_for, flash
+from flask import Blueprint, jsonify, redirect, render_template, request, send_file, url_for, flash
 from flask_login import current_user, login_required, login_user, logout_user
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from backup_restore import create_backup, list_backups, merge_backup, restore_backup
+from backup_restore import (
+    BACKUP_KINDS,
+    create_backup,
+    create_data_backup,
+    create_schema_backup,
+    delete_backup,
+    detect_backup_kind,
+    list_backup_entries,
+    list_backups,
+    merge_backup,
+    resolve_backup_file,
+    restore_backup,
+    restore_data_backup,
+    restore_schema_backup,
+)
 from db import get_conn
 from models import User
 
@@ -403,17 +415,27 @@ def admin_delete_user(user_id: int):
 @auth_bp.route("/backup-restore")
 @login_required
 def backup_restore_page():
+    if not admin_required():
+        flash("Access denied.", "error")
+        return redirect(url_for("personal_budget.dashboard"))
     return render_template("backup_restore.html")
 
 
 @auth_bp.route("/backup_list", methods=["GET"])
 @login_required
 def backup_list():
+    if not admin_required():
+        return jsonify({"ok": False, "error": "Access denied"}), 403
     try:
-        backups = [str(p) for p in list_backups()]
+        entries = list_backup_entries()
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
-    return jsonify({"ok": True, "backups": backups})
+    return jsonify({
+        "ok": True,
+        "entries": entries,
+        # Full-backup paths kept for backwards compatibility with the old API
+        "backups": [str(p) for p in list_backups()],
+    })
 
 
 @auth_bp.route("/backup", methods=["GET", "POST"])
@@ -422,13 +444,58 @@ def backup_create():
     if not admin_required():
         return jsonify({"ok": False, "error": "Access denied"}), 403
 
-    description = (request.form.get("description") or "").strip() or None
+    payload = request.get_json(silent=True) or {}
+    kind = (payload.get("kind") or request.form.get("kind") or "full").strip().lower()
+    if kind not in BACKUP_KINDS:
+        return jsonify({"ok": False, "error": "Invalid backup type"}), 400
+
+    description = (payload.get("description") or request.form.get("description") or "").strip() or None
     try:
-        backup_path = create_backup(description)
+        if kind == "schema":
+            backup_path = create_schema_backup(description)
+        elif kind == "data":
+            backup_path = create_data_backup(description)
+        else:
+            backup_path = create_backup(description)
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
 
-    return jsonify({"ok": True, "backup": backup_path.name, "path": str(backup_path)})
+    return jsonify({
+        "ok": True,
+        "kind": kind,
+        "backup": backup_path.name,
+        "path": str(backup_path),
+        "size": backup_path.stat().st_size,
+    })
+
+
+@auth_bp.route("/backup/download/<path:name>", methods=["GET"])
+@login_required
+def backup_download(name):
+    if not admin_required():
+        return jsonify({"ok": False, "error": "Access denied"}), 403
+    try:
+        target = resolve_backup_file(name)
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    return send_file(target, as_attachment=True, download_name=target.name)
+
+
+@auth_bp.route("/backup/delete", methods=["POST"])
+@login_required
+def backup_delete():
+    if not admin_required():
+        return jsonify({"ok": False, "error": "Access denied"}), 403
+
+    payload = request.get_json(silent=True) or {}
+    name = (payload.get("name") or request.form.get("name") or "").strip()
+    try:
+        deleted = delete_backup(name)
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    except OSError as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+    return jsonify({"ok": True, "name": deleted.name, "message": f"Deleted {deleted.name}"})
 
 
 @auth_bp.route("/restore", methods=["POST"])
@@ -438,7 +505,9 @@ def backup_restore_submit():
         return jsonify({"ok": False, "error": "Access denied"}), 403
 
     payload = request.get_json(silent=True) or {}
-    raw_path = (payload.get("path") or request.form.get("path") or "").strip()
+    raw_path = (
+        payload.get("path") or payload.get("name") or request.form.get("path") or ""
+    ).strip()
     if not raw_path:
         return jsonify({"ok": False, "error": "No backup selected"}), 400
 
@@ -456,47 +525,76 @@ def backup_restore_submit():
     dry_run = str(dry_run_raw or "").strip().lower() in ("1", "true", "yes")
 
     # Only backups that live in the backups/ folder may be restored (no path traversal)
-    allowed = {p.resolve() for p in list_backups()}
-    target = Path(raw_path)
-    if not target.is_absolute():
-        target = Path(__file__).resolve().parent.parent / target
-    if target.resolve() not in allowed:
-        return jsonify({"ok": False, "error": "Invalid backup path"}), 400
-
-    if mode == "replace":
-        try:
-            restore_backup(target)
-        except Exception as e:
-            return jsonify({"ok": False, "error": str(e)}), 500
-        return jsonify({"ok": True, "mode": "replace", "message": "Database restored successfully"})
-
-    # Merge mode: fold the backup into the live database without wiping it.
-    # dry_run=True previews the merge inside a rolled-back transaction.
     try:
-        report = merge_backup(
-            target,
-            policy=policy,
-            dry_run=dry_run,
-            default_user_id=getattr(current_user, "id", None),
-        )
+        target = resolve_backup_file(raw_path)
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+
+    kind = detect_backup_kind(target)
+    default_user_id = getattr(current_user, "id", None)
+
+    try:
+        if kind == "schema":
+            # Structure only: replace rebuilds everything, merge adds what is missing.
+            report = restore_schema_backup(target, mode=mode, dry_run=dry_run)
+        elif kind == "data":
+            # Rows only: replace clears + reloads, merge folds rows in.
+            report = restore_data_backup(
+                target,
+                mode=mode,
+                policy=policy,
+                dry_run=dry_run,
+                default_user_id=default_user_id,
+            )
+        elif mode == "replace":
+            pre_backup = restore_backup(target)
+            report = {
+                "mode": "replace",
+                "kind": "full",
+                "dry_run": False,
+                "tables": {},
+                "totals": {"added": 0, "updated": 0, "skipped": 0, "conflicts": 0, "removed": 0},
+                "notes": ["The whole database file was replaced; all data now comes from the backup."],
+                "pre_backup": str(pre_backup) if pre_backup else None,
+            }
+        else:
+            report = merge_backup(
+                target,
+                policy=policy,
+                dry_run=dry_run,
+                default_user_id=default_user_id,
+            )
+            report["kind"] = "full"
+    except FileNotFoundError as e:
+        return jsonify({"ok": False, "error": str(e)}), 404
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
 
+    report.setdefault("kind", kind)
+    report["dry_run"] = dry_run
     totals = report.get("totals", {})
     if dry_run:
         message = (
-            f"Preview only: {totals.get('added', 0)} row(s) would be added, "
+            f"Preview only: {totals.get('added', 0)} added, "
             f"{totals.get('updated', 0)} updated, {totals.get('conflicts', 0)} conflict(s)."
+        )
+    elif mode == "replace":
+        message = (
+            f"Restore complete: {totals.get('added', 0)} added, "
+            f"{totals.get('removed', 0)} removed."
         )
     else:
         message = (
-            f"Merge complete: {totals.get('added', 0)} row(s) added, "
+            f"Merge complete: {totals.get('added', 0)} added, "
             f"{totals.get('updated', 0)} updated, {totals.get('conflicts', 0)} conflict(s)."
         )
 
     return jsonify({
         "ok": True,
-        "mode": "merge",
+        "kind": kind,
+        "mode": mode,
         "dry_run": dry_run,
         "policy": policy,
         "message": message,

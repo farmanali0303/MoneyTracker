@@ -14,6 +14,9 @@ ENV/
 *.sqlite3
 *.db
 
+# Runtime backups of the database (may contain personal data)
+backups/
+
 # Log files
 *.log
 run.log

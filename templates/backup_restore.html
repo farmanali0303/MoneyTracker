@@ -1,194 +1,149 @@
 {% extends "pb_base.html" %}
 
+{% block title %}Backup &amp; Restore{% endblock %}
+
 {% block content %}
-<div style="max-width: 700px; margin: 0 auto;">
-  <div class="card">
-    <div class="card-header">
-      <h3><i class="bi bi-cloud-arrow-up me-2"></i>Backup & Restore</h3>
+<div class="bk-page">
+
+  <div class="pb-page-header">
+    <div>
+      <h1><i class="bi bi-cloud-arrow-up me-2"></i>Backup &amp; Restore</h1>
+      <p class="muted" style="margin: 4px 0 0 0;">Create full, schema-only or data-only backups, then restore them in merge or replace mode.</p>
     </div>
-    <div class="card-body">
-      <p class="text-muted small">Database backups are stored in <code>backups/</code> alongside <code>moneytracker.sqlite</code>.</p>
-
-      <hr>
-
-      <h4>Create New Backup</h4>
-      <p>Click below to create a timestamped backup of the current database.</p>
-      <button id="btnCreateBackup" class="btn btn-primary w-100 mb-3">
-        <i class="bi bi-database-plus me-2"></i> Create Backup
-      </button>
-      <div id="backupStatus" class="mt-2"></div>
-
-      <hr>
-
-      <h4>Restore from Backup</h4>
-      <p>Select a backup, then choose how it should be applied.<br>
-      <small class="text-danger">A safety backup of the current database is created automatically first.</small></p>
-
-      <form id="restoreForm">
-        <div class="mb-3">
-          <label for="backupSelect" class="form-label">Backup file</label>
-          <select id="backupSelect" class="form-select" disabled>
-            <option value="">-- Select a backup --</option>
-          </select>
-        </div>
-
-        <div class="mb-3">
-          <label class="form-label">Restore mode</label>
-          <div class="form-check">
-            <input class="form-check-input" type="radio" name="restoreMode" id="modeReplace" value="replace" checked>
-            <label class="form-check-label" for="modeReplace">
-              <strong>Replace</strong> &mdash; wipe the current database and use the backup as-is.
-            </label>
-          </div>
-          <div class="form-check">
-            <input class="form-check-input" type="radio" name="restoreMode" id="modeMerge" value="merge">
-            <label class="form-check-label" for="modeMerge">
-              <strong>Merge</strong> &mdash; keep current data and add only what's missing. Transactions are
-              de-duplicated (bank ID, or timestamp-to-the-second + details) even across statements whose date ranges overlap.
-            </label>
-          </div>
-        </div>
-
-        <div id="mergeOptions" class="mb-3 border rounded p-3 bg-light d-none">
-          <label for="mergePolicy" class="form-label">When a record exists in both databases</label>
-          <select id="mergePolicy" class="form-select">
-            <option value="current">Keep my current values (differences reported as conflicts)</option>
-            <option value="backup">Overwrite with the backup's values</option>
-          </select>
-          <div class="form-text">Existing user accounts are never overwritten by a merge &mdash; passwords and roles stay as they are.</div>
-          <button type="button" id="btnPreviewMerge" class="btn btn-outline-secondary mt-3 w-100" disabled>
-            <i class="bi bi-search me-2"></i> Preview Merge
-          </button>
-        </div>
-
-        <button type="submit" id="btnRestore" class="btn btn-danger w-100" disabled>
-          <i class="bi bi-arrow-down-circle me-2"></i> <span id="restoreBtnLabel">Replace Database</span>
-        </button>
-      </form>
-
-      <div id="restoreStatus" class="mt-3"></div>
-
-      <hr>
-
-      <h4>Existing Backups</h4>
-      <div id="backupList" class="small"></div>
+    <div class="bk-stats">
+      <span class="badge badge-count" id="statFull">0 full</span>
+      <span class="badge bk-badge-schema" id="statSchema">0 schema</span>
+      <span class="badge bk-badge-data" id="statData">0 data</span>
     </div>
   </div>
+
+  <div class="bk-layout">
+
+    <!-- Create backup -->
+    <section class="card">
+      <div class="card-header"><h3><i class="bi bi-plus-circle me-2"></i>New backup</h3></div>
+      <div class="card-body">
+        <div class="bk-options">
+          <label class="bk-option">
+            <input type="radio" name="kind" value="full" checked>
+            <span class="bk-option-body">
+              <span class="bk-option-title">Full database <span class="badge bk-badge-full">.sqlite</span></span>
+              <span class="bk-option-desc">Structure and every row — an exact copy of the database file.</span>
+            </span>
+          </label>
+          <label class="bk-option">
+            <input type="radio" name="kind" value="schema">
+            <span class="bk-option-body">
+              <span class="bk-option-title">Schema only <span class="badge bk-badge-schema">.sql</span></span>
+              <span class="bk-option-desc">Tables, indexes, views and triggers. No data.</span>
+            </span>
+          </label>
+          <label class="bk-option">
+            <input type="radio" name="kind" value="data">
+            <span class="bk-option-body">
+              <span class="bk-option-title">Data only <span class="badge bk-badge-data">.json</span></span>
+              <span class="bk-option-desc">All rows (budget, statements, accounts) without the schema.</span>
+            </span>
+          </label>
+        </div>
+
+        <label class="form-label mt-16" for="backupDesc">Description <span class="muted fs-12">(optional)</span></label>
+        <input id="backupDesc" class="form-input" type="text" maxlength="40" placeholder="e.g. before-cleanup" autocomplete="off">
+
+        <button id="btnCreate" class="btn w-full mt-16" type="button">
+          <i class="bi bi-download me-1"></i><span id="btnCreateLabel">Create full backup</span>
+        </button>
+        <div id="createStatus" class="mt-8"></div>
+        <p class="muted fs-12 mt-8" style="margin-bottom: 0;">Files are saved in <code>backups/</code> next to the database.</p>
+      </div>
+    </section>
+    <!-- Backups list -->
+    <section class="card">
+      <div class="card-header bk-list-head">
+        <h3><i class="bi bi-archive me-2"></i>Backups</h3>
+        <div class="bk-chips" id="kindFilter">
+          <button class="bk-chip active" type="button" data-filter="all">All</button>
+          <button class="bk-chip" type="button" data-filter="full">Full</button>
+          <button class="bk-chip" type="button" data-filter="schema">Schema</button>
+          <button class="bk-chip" type="button" data-filter="data">Data</button>
+          <button class="bk-icon" type="button" id="btnRefresh" title="Refresh list"><i class="bi bi-arrow-clockwise"></i></button>
+        </div>
+      </div>
+      <div class="card-body" style="padding: 0;">
+        <div class="table-wrap">
+          <table class="table bk-table">
+            <thead>
+              <tr>
+                <th style="width: 34px;"></th>
+                <th>Name</th>
+                <th style="width: 84px;">Type</th>
+                <th style="width: 160px;">Created</th>
+                <th style="width: 80px; text-align: right;">Size</th>
+                <th style="width: 76px;"></th>
+              </tr>
+            </thead>
+            <tbody id="backupRows"></tbody>
+          </table>
+        </div>
+        <div id="listEmpty" class="bk-empty d-none">No backups yet — create one on the left.</div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Restore -->
+  <section class="card mt-16">
+    <div class="card-header bk-list-head">
+      <div>
+        <h3><i class="bi bi-arrow-counterclockwise me-2"></i>Restore</h3>
+        <p class="muted fs-13" style="margin: 4px 0 0 0;">Pick a backup above, choose how to apply it, then run it. A safety backup of the current database is always taken first.</p>
+      </div>
+      <span class="badge badge-count" id="selectedLabel">No backup selected</span>
+    </div>
+    <div class="card-body">
+      <div class="bk-modes">
+        <label class="bk-option">
+          <input type="radio" name="mode" value="replace">
+          <span class="bk-option-body">
+            <span class="bk-option-title"><i class="bi bi-exclamation-triangle text-red me-1"></i>Replace</span>
+            <span class="bk-option-desc" id="replaceDesc">Select a backup to see what replacing does.</span>
+          </span>
+        </label>
+        <label class="bk-option">
+          <input type="radio" name="mode" value="merge" checked>
+          <span class="bk-option-body">
+            <span class="bk-option-title"><i class="bi bi-shuffle me-1"></i>Merge</span>
+            <span class="bk-option-desc" id="mergeDesc">Select a backup to see what merging does.</span>
+          </span>
+        </label>
+      </div>
+
+      <div class="bk-policy d-none" id="policyRow">
+        <label class="form-label" for="mergePolicy">When a record exists in both databases</label>
+        <select id="mergePolicy" class="form-select">
+          <option value="current">Keep my current values (differences reported as conflicts)</option>
+          <option value="backup">Overwrite with the backup's values</option>
+        </select>
+        <div class="muted fs-12 mt-8">Existing user accounts are never overwritten by a merge — passwords and roles stay as they are.</div>
+      </div>
+
+      <div class="bk-actions">
+        <button id="btnPreview" class="btn btn-secondary" type="button" disabled><i class="bi bi-search me-1"></i>Preview merge</button>
+        <button id="btnRestore" class="btn btn-danger" type="button" disabled><i class="bi bi-arrow-counterclockwise me-1"></i><span id="btnRestoreLabel">Restore</span></button>
+      </div>
+
+      <div id="restoreStatus" class="mt-16"></div>
+    </div>
+  </section>
 </div>
 
 <script>
-document.addEventListener('DOMContentLoaded', function() {
-  // Load backup list on page open
-  loadBackups();
+document.addEventListener('DOMContentLoaded', function () {
+  'use strict';
 
-  // Create backup button
-  document.getElementById('btnCreateBackup').addEventListener('click', function() {
-    fetch('/auth/backup', { method: 'GET' })
-      .then(response => response.json())
-      .then(data => {
-        if (data.ok) {
-          document.getElementById('backupStatus').innerHTML =
-            '<div class="alert alert-success">Backup created: ' + data.backup + '</div>';
-          loadBackups();
-        } else {
-          document.getElementById('backupStatus').innerHTML =
-            '<div class="alert alert-danger">Error: ' + (data.error || 'Unknown error') + '</div>';
-        }
-      })
-      .catch(err => {
-        document.getElementById('backupStatus').innerHTML =
-          '<div class="alert alert-danger">Error: ' + err.message + '</div>';
-      });
-  });
+  const state = { entries: [], filter: 'all', selected: null, busy: false };
 
-  // Parse the timestamp out of a backup filename: moneytracker_YYYYMMDD_HHMMSS[_desc].sqlite
-  function parseBackupDate(path) {
-    const m = path.match(/(\d{8})_(\d{6})/);
-    if (!m) return null;
-    const d = m[1], t = m[2];
-    return new Date(
-      parseInt(d.slice(0, 4), 10), parseInt(d.slice(4, 6), 10) - 1, parseInt(d.slice(6, 8), 10),
-      parseInt(t.slice(0, 2), 10), parseInt(t.slice(2, 4), 10), parseInt(t.slice(4, 6), 10)
-    );
-  }
-
-  function backupFilename(path) {
-    return path.split('\\').pop().split('/').pop();
-  }
-
-  function formatBackupDate(path) {
-    const date = parseBackupDate(path);
-    return date ? date.toLocaleString() : 'unknown date';
-  }
-
-  // Load backups function
-  function loadBackups() {
-    fetch('/auth/backup_list', { method: 'GET' })
-      .then(response => response.json())
-      .then(data => {
-        const select = document.getElementById('backupSelect');
-        const listDiv = document.getElementById('backupList');
-        const restoreBtn = document.getElementById('btnRestore');
-        const previewBtn = document.getElementById('btnPreviewMerge');
-        const backups = data.backups || [];
-
-        // Populate restore dropdown
-        select.innerHTML = '<option value="">-- Select a backup --</option>';
-        backups.forEach(function(backupPath) {
-          const option = document.createElement('option');
-          option.value = backupPath;
-          option.text = backupFilename(backupPath) + ' (' + formatBackupDate(backupPath) + ')';
-          select.appendChild(option);
-        });
-
-        // List backups nicely
-        if (!data.ok) {
-          listDiv.innerHTML = '<div class="text-danger">Could not load backups: ' + (data.error || 'unknown error') + '</div>';
-        } else if (backups.length === 0) {
-          listDiv.innerHTML = '<span class="text-muted">No backups yet.</span>';
-        } else {
-          listDiv.innerHTML = backups.map(function(b) {
-            return '<div class="d-flex align-items-center mb-2">' +
-              '<span class="text-muted small me-2">' + backupFilename(b) + '</span>' +
-              '<span class="text-muted small">' + formatBackupDate(b) + '</span>' +
-              '<button type="button" class="btn btn-link text-danger btn-sm ms-3 restore-select" data-path="' + b + '">Restore</button>' +
-              '</div>';
-          }).join('');
-        }
-
-        // Enable restore controls only when there is something to restore
-        select.disabled = backups.length === 0;
-        restoreBtn.disabled = backups.length === 0;
-        previewBtn.disabled = backups.length === 0;
-      })
-      .catch(err => {
-        console.error('Error loading backups:', err);
-        document.getElementById('backupList').innerHTML =
-          '<div class="text-danger">Error loading backups: ' + err.message + '</div>';
-      });
-  }
-
-  // Restore mode helpers: "replace" wipes the DB, "merge" folds backup rows in
-  function getRestoreMode() {
-    const checked = document.querySelector('input[name="restoreMode"]:checked');
-    return checked ? checked.value : 'replace';
-  }
-
-  function getMergePolicy() {
-    return document.getElementById('mergePolicy').value || 'current';
-  }
-
-  function updateModeUI() {
-    const mode = getRestoreMode();
-    document.getElementById('mergeOptions').classList.toggle('d-none', mode !== 'merge');
-    document.getElementById('restoreBtnLabel').textContent =
-      mode === 'merge' ? 'Merge Selected' : 'Replace Database';
-  }
-
-  document.querySelectorAll('input[name="restoreMode"]').forEach(function(radio) {
-    radio.addEventListener('change', updateModeUI);
-  });
-
+  const KIND_LABEL = { full: 'Full', schema: 'Schema', data: 'Data' };
+  const KIND_CLASS = { full: 'bk-badge-full', schema: 'bk-badge-schema', data: 'bk-badge-data' };
   const TABLE_LABELS = {
     users: 'Users',
     pb_templates: 'Templates',
@@ -197,144 +152,389 @@ document.addEventListener('DOMContentLoaded', function() {
     pb_bank_statements: 'Bank statements',
     pb_bank_transactions: 'Bank transactions'
   };
+  const DESCRIPTIONS = {
+    'full:replace': 'Wipe the current database and use this backup exactly as it is (accounts included).',
+    'full:merge': 'Fold the backup into the current database — adds what is missing, folds overlapping statements, de-duplicates transactions.',
+    'schema:replace': 'Drop every existing table and rebuild the structure from this schema. All current data is deleted.',
+    'schema:merge': 'Create missing tables, indexes, views and triggers, and add any missing columns. Existing data is untouched.',
+    'data:replace': 'Clear all budget data and load the backup rows. User accounts are kept; rows are matched to accounts by username.',
+    'data:merge': 'Add rows that are missing and match existing rows on natural keys. Transactions are de-duplicated.'
+  };
+  const RESTORE_LABELS = {
+    'full:replace': 'Replace database',
+    'full:merge': 'Merge into database',
+    'schema:replace': 'Rebuild schema',
+    'schema:merge': 'Apply schema merge',
+    'data:replace': 'Replace data',
+    'data:merge': 'Merge data'
+  };
 
-  // Render the per-table added/updated/skipped/conflicts report from a merge
-  function renderMergeReport(report, dryRun) {
+  function $(id) { return document.getElementById(id); }
+
+  function esc(value) {
+    return String(value === null || value === undefined ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function formatSize(bytes) {
+    if (bytes === null || bytes === undefined) return '—';
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+  }
+
+  function formatDate(iso) {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '—';
+    return d.toLocaleString(undefined, {
+      year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit'
+    });
+  }
+
+  function getKind() {
+    const el = document.querySelector('input[name="kind"]:checked');
+    return el ? el.value : 'full';
+  }
+
+  function getMode() {
+    const el = document.querySelector('input[name="mode"]:checked');
+    return el ? el.value : 'merge';
+  }
+
+  function getPolicy() {
+    return $('mergePolicy').value || 'current';
+  }
+
+  function selectedEntry() {
+    return state.entries.find(function (e) { return e.name === state.selected; }) || null;
+  }
+
+  function notice(kind, html) {
+    return '<div class="notice notice-' + kind + '">' + html + '</div>';
+  }
+
+  // ---------- Create ----------
+
+  function updateCreateLabel() {
+    $('btnCreateLabel').textContent = 'Create ' + KIND_LABEL[getKind()].toLowerCase() + ' backup';
+  }
+
+  function createBackup() {
+    if (state.busy) return;
+    const kind = getKind();
+    const description = $('backupDesc').value.trim();
+    state.busy = true;
+    $('btnCreate').disabled = true;
+    $('createStatus').innerHTML = '';
+
+    fetch('/auth/backup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: kind, description: description })
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (data.ok) {
+          $('createStatus').innerHTML = notice(
+            'success',
+            'Created <strong>' + esc(data.backup) + '</strong> (' + formatSize(data.size) + '). ' +
+            '<a href="/auth/backup/download/' + encodeURIComponent(data.backup) + '">Download</a>'
+          );
+          $('backupDesc').value = '';
+          loadBackups();
+        } else {
+          $('createStatus').innerHTML = notice('danger', 'Error: ' + esc(data.error || 'Unknown error'));
+        }
+      })
+      .catch(function (err) {
+        $('createStatus').innerHTML = notice('danger', 'Error: ' + esc(err.message));
+      })
+      .finally(function () {
+        state.busy = false;
+        $('btnCreate').disabled = false;
+      });
+  }
+
+  $('btnCreate').addEventListener('click', createBackup);
+  document.querySelectorAll('input[name="kind"]').forEach(function (radio) {
+    radio.addEventListener('change', updateCreateLabel);
+  });
+  $('backupDesc').addEventListener('keydown', function (event) {
+    if (event.key === 'Enter') { event.preventDefault(); createBackup(); }
+  });
+
+  // ---------- List ----------
+
+  function updateStats() {
+    const counts = { full: 0, schema: 0, data: 0 };
+    state.entries.forEach(function (e) { counts[e.kind] = (counts[e.kind] || 0) + 1; });
+    $('statFull').textContent = counts.full + ' full';
+    $('statSchema').textContent = counts.schema + ' schema';
+    $('statData').textContent = counts.data + ' data';
+  }
+
+  function renderRows() {
+    const tbody = $('backupRows');
+    const rows = state.entries.filter(function (e) {
+      return state.filter === 'all' || e.kind === state.filter;
+    });
+
+    if (rows.length === 0) {
+      tbody.innerHTML = '';
+      $('listEmpty').classList.remove('d-none');
+      $('listEmpty').textContent = state.entries.length === 0
+        ? 'No backups yet — create one on the left.'
+        : 'No ' + state.filter + ' backups.';
+      return;
+    }
+    $('listEmpty').classList.add('d-none');
+
+    tbody.innerHTML = rows.map(function (e) {
+      const active = e.name === state.selected ? ' active' : '';
+      const checked = e.name === state.selected ? ' checked' : '';
+      return '<tr class="bk-row' + active + '" data-name="' + esc(e.name) + '">' +
+        '<td><input type="radio" class="bk-radio" name="backupPick" value="' + esc(e.name) + '"' + checked + '></td>' +
+        '<td class="bk-name">' + esc(e.name) + '</td>' +
+        '<td><span class="badge ' + KIND_CLASS[e.kind] + '">' + KIND_LABEL[e.kind] + '</span></td>' +
+        '<td class="bk-date">' + formatDate(e.modified) + '</td>' +
+        '<td class="bk-size">' + formatSize(e.size) + '</td>' +
+        '<td class="bk-row-actions">' +
+          '<a class="bk-icon" href="/auth/backup/download/' + encodeURIComponent(e.name) + '" title="Download"><i class="bi bi-download"></i></a>' +
+          '<button type="button" class="bk-icon bk-icon-danger" data-delete="' + esc(e.name) + '" title="Delete"><i class="bi bi-trash"></i></button>' +
+        '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function loadBackups() {
+    return fetch('/auth/backup_list')
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (!data.ok) {
+          $('listEmpty').classList.remove('d-none');
+          $('listEmpty').textContent = 'Could not load backups: ' + (data.error || 'unknown error');
+          return;
+        }
+        state.entries = data.entries || [];
+        if (state.selected && !state.entries.some(function (e) { return e.name === state.selected; })) {
+          state.selected = null;
+        }
+        updateStats();
+        renderRows();
+        updatePanel();
+      })
+      .catch(function (err) {
+        $('listEmpty').classList.remove('d-none');
+        $('listEmpty').textContent = 'Error loading backups: ' + err.message;
+      });
+  }
+
+  function selectBackup(name) {
+    state.selected = name;
+    renderRows();
+    updatePanel();
+    $('restoreStatus').innerHTML = '';
+  }
+
+  $('backupRows').addEventListener('click', function (event) {
+    const del = event.target.closest('[data-delete]');
+    if (del) {
+      event.stopPropagation();
+      deleteBackup(del.getAttribute('data-delete'));
+      return;
+    }
+    if (event.target.closest('a')) return;
+    const row = event.target.closest('.bk-row');
+    if (row) selectBackup(row.getAttribute('data-name'));
+  });
+
+  $('kindFilter').addEventListener('click', function (event) {
+    const chip = event.target.closest('.bk-chip');
+    if (!chip) return;
+    state.filter = chip.getAttribute('data-filter');
+    document.querySelectorAll('#kindFilter .bk-chip').forEach(function (c) {
+      c.classList.toggle('active', c === chip);
+    });
+    renderRows();
+  });
+
+  $('btnRefresh').addEventListener('click', function () { loadBackups(); });
+
+  function deleteBackup(name) {
+    if (!confirm('Delete ' + name + '?\n\nThis cannot be undone.')) return;
+    fetch('/auth/backup/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name })
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (!data.ok) {
+          $('createStatus').innerHTML = notice('danger', 'Delete failed: ' + esc(data.error || 'unknown error'));
+          return;
+        }
+        if (state.selected === name) state.selected = null;
+        loadBackups();
+      })
+      .catch(function (err) {
+        $('createStatus').innerHTML = notice('danger', 'Delete failed: ' + esc(err.message));
+      });
+  }
+
+  // ---------- Restore panel ----------
+
+  function updatePanel() {
+    const entry = selectedEntry();
+    const mode = getMode();
+    const kind = entry ? entry.kind : 'full';
+    const btnRestore = $('btnRestore');
+    const btnPreview = $('btnPreview');
+    const label = $('btnRestoreLabel');
+
+    $('replaceDesc').textContent = DESCRIPTIONS[kind + ':replace'];
+    $('mergeDesc').textContent = DESCRIPTIONS[kind + ':merge'];
+    $('policyRow').classList.toggle('d-none', !(entry && mode === 'merge' && kind !== 'schema'));
+    $('selectedLabel').textContent = entry ? entry.name : 'No backup selected';
+
+    btnRestore.disabled = !entry || state.busy;
+    btnPreview.disabled = !entry || state.busy || mode !== 'merge';
+
+    if (!entry) {
+      label.textContent = 'Restore';
+      btnRestore.className = 'btn btn-danger';
+      return;
+    }
+    label.textContent = RESTORE_LABELS[kind + ':' + mode] || 'Restore';
+    btnRestore.className = mode === 'merge' ? 'btn' : 'btn btn-danger';
+  }
+
+  function confirmText(entry, mode) {
+    const name = entry.name;
+    if (mode === 'replace') {
+      if (entry.kind === 'full') {
+        return 'Replace the entire database with ' + name + '?\n\n' +
+          'Everything now in the database (including user accounts) is wiped and replaced.\n' +
+          'A safety backup of the current database is created first.';
+      }
+      if (entry.kind === 'schema') {
+        return 'Rebuild the schema from ' + name + '?\n\n' +
+          'Every table is dropped, so ALL current data is deleted.\n' +
+          'A safety backup is created first. If no accounts remain, the default admin/admin123 login is restored.';
+      }
+      return 'Replace all budget data with ' + name + '?\n\n' +
+        'Current templates, entries, statements and transactions are removed first. User accounts are kept.\n' +
+        'A safety backup is created first.';
+    }
+    if (entry.kind === 'schema') {
+      return 'Merge the schema from ' + name + '?\n\n' +
+        'Missing tables, indexes, views, triggers and columns are added. Existing data is untouched.';
+    }
+    const policy = getPolicy() === 'backup'
+      ? 'Records that exist in both are OVERWRITTEN with the backup values.'
+      : 'Records that exist in both keep your current values.';
+    return 'Merge ' + name + ' into the current database?\n\n' + policy +
+      '\nA safety backup is created first.';
+  }
+
+  function runRestore(dryRun) {
+    const entry = selectedEntry();
+    if (!entry || state.busy) return;
+    const mode = getMode();
+    if (!dryRun && !confirm(confirmText(entry, mode))) return;
+
+    const payload = {
+      name: entry.name,
+      mode: mode,
+      policy: getPolicy(),
+      dry_run: !!dryRun
+    };
+    state.busy = true;
+    updatePanel();
+    $('btnCreate').disabled = true;
+    $('restoreStatus').innerHTML = notice('info', dryRun ? 'Running merge preview…' : 'Restoring…');
+
+    fetch('/auth/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (!data.ok) {
+          $('restoreStatus').innerHTML = notice('danger', 'Error: ' + esc(data.error || 'Unknown error'));
+          return;
+        }
+        $('restoreStatus').innerHTML = renderReport(data);
+        if (!dryRun) loadBackups();
+      })
+      .catch(function (err) {
+        $('restoreStatus').innerHTML = notice('danger', 'Error: ' + esc(err.message));
+      })
+      .finally(function () {
+        state.busy = false;
+        $('btnCreate').disabled = false;
+        updatePanel();
+      });
+  }
+
+  function renderReport(data) {
+    const report = data.report || {};
+    const dryRun = !!data.dry_run;
     const tables = report.tables || {};
     const totals = report.totals || {};
-    const rows = Object.keys(tables).map(function(name) {
-      const c = tables[name] || {};
-      return '<tr><td>' + (TABLE_LABELS[name] || name) + '</td>' +
-        '<td class="text-end">' + (c.added || 0) + '</td>' +
-        '<td class="text-end">' + (c.updated || 0) + '</td>' +
-        '<td class="text-end">' + (c.skipped || 0) + '</td>' +
-        '<td class="text-end">' + (c.conflicts || 0) + '</td></tr>';
-    }).join('');
+    const names = Object.keys(tables);
+    const showRemoved = report.mode === 'replace';
 
-    let html = '<div class="alert alert-' + (dryRun ? 'info' : 'success') + '">' +
-      '<strong>' + (dryRun ? 'Merge preview (nothing was changed)' : 'Merge completed') + '</strong>' +
-      '<div class="table-responsive"><table class="table table-sm mt-2 mb-0">' +
-      '<thead><tr><th>Table</th><th class="text-end">Added</th><th class="text-end">Updated</th>' +
-      '<th class="text-end">Skipped</th><th class="text-end">Conflicts</th></tr></thead>' +
-      '<tbody>' + rows + '</tbody>' +
-      '<tfoot><tr class="fw-bold"><td>Total</td>' +
-      '<td class="text-end">' + (totals.added || 0) + '</td>' +
-      '<td class="text-end">' + (totals.updated || 0) + '</td>' +
-      '<td class="text-end">' + (totals.skipped || 0) + '</td>' +
-      '<td class="text-end">' + (totals.conflicts || 0) + '</td>' +
-      '</tr></tfoot></table></div>';
+    let html = '<div class="notice notice-' + (dryRun ? 'info' : 'success') + '">';
+    html += '<div class="bk-result-head"><strong>' +
+      (dryRun ? 'Merge preview — nothing was changed' : esc(data.message || 'Done')) + '</strong>' +
+      '<span class="muted fs-12">' + (KIND_LABEL[data.kind] || '') + ' backup · ' + esc(data.mode) + '</span></div>';
 
-    if (!dryRun && report.pre_merge_backup) {
-      html += '<div class="small mt-2">Pre-merge backup: ' + backupFilename(report.pre_merge_backup) + '</div>';
+    if (names.length) {
+      const num = function (v) { return '<td class="text-right">' + (v || 0) + '</td>'; };
+      html += '<div class="table-wrap bk-report-wrap"><table class="table bk-report"><thead><tr>' +
+        '<th>Table</th><th class="text-right">Added</th><th class="text-right">Updated</th>' +
+        '<th class="text-right">Skipped</th><th class="text-right">Conflicts</th>' +
+        (showRemoved ? '<th class="text-right">Removed</th>' : '') +
+        '</tr></thead><tbody>' +
+        names.map(function (name) {
+          const c = tables[name] || {};
+          return '<tr><td>' + esc(TABLE_LABELS[name] || name) + '</td>' + num(c.added) + num(c.updated) +
+            num(c.skipped) + num(c.conflicts) + (showRemoved ? num(c.removed) : '') + '</tr>';
+        }).join('') +
+        '</tbody><tfoot><tr class="bk-total"><td>Total</td>' + num(totals.added) + num(totals.updated) +
+        num(totals.skipped) + num(totals.conflicts) + (showRemoved ? num(totals.removed) : '') +
+        '</tr></tfoot></table></div>';
     }
+
     if (report.notes && report.notes.length) {
-      html += '<div class="small mt-2">' +
-        report.notes.map(function(n) { return '<div>&bull; ' + n + '</div>'; }).join('') +
-        '</div>';
+      html += '<div class="bk-notes">' + report.notes.map(function (n) {
+        return '<div>• ' + esc(n) + '</div>';
+      }).join('') + '</div>';
+    }
+
+    const pre = report.pre_backup || report.pre_merge_backup;
+    if (pre) {
+      const fileName = String(pre).split('\\').pop().split('/').pop();
+      html += '<div class="bk-prebackup muted fs-12">Safety backup created first: <strong>' +
+        esc(fileName) + '</strong></div>';
     }
     html += '</div>';
     return html;
   }
 
-  function postRestore(payload) {
-    return fetch('/auth/restore', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    }).then(response => response.json());
-  }
-
-  function restoreConfirmText(path) {
-    const name = backupFilename(path);
-    if (getRestoreMode() === 'merge') {
-      const policyText = getMergePolicy() === 'backup'
-        ? 'Records that exist in both databases will be OVERWRITTEN with the backup values.'
-        : 'Records that exist in both databases keep your current values.';
-      return 'Merge ' + name + ' into the current database?\n\n' + policyText +
-        '\nA pre-merge backup of the current database is created first.';
-    }
-    return 'Replace the current database with ' + name + '?\n\n' +
-      'This wipes all current data. A pre-restore backup is created first.';
-  }
-
-  // Preview button: runs the merge in a rolled-back transaction and shows the diff
-  document.getElementById('btnPreviewMerge').addEventListener('click', function() {
-    const select = document.getElementById('backupSelect');
-    const path = select.value;
-    if (!path) {
-      alert('Please select a backup to preview.');
-      return;
-    }
-    postRestore({ path: path, mode: 'merge', policy: getMergePolicy(), dry_run: true })
-      .then(data => {
-        if (data.ok) {
-          document.getElementById('restoreStatus').innerHTML = renderMergeReport(data.report || {}, true);
-        } else {
-          document.getElementById('restoreStatus').innerHTML =
-            '<div class="alert alert-danger">Error: ' + (data.error || 'Unknown error') + '</div>';
-        }
-      })
-      .catch(err => {
-        document.getElementById('restoreStatus').innerHTML =
-          '<div class="alert alert-danger">Error: ' + err.message + '</div>';
-      });
+  $('btnPreview').addEventListener('click', function () { runRestore(true); });
+  $('btnRestore').addEventListener('click', function () { runRestore(false); });
+  document.querySelectorAll('input[name="mode"]').forEach(function (radio) {
+    radio.addEventListener('change', updatePanel);
   });
 
-  // Clicking a "Restore" link in the list selects that backup and submits the form
-  document.getElementById('backupList').addEventListener('click', function(e) {
-    const btn = e.target.closest('.restore-select');
-    if (!btn) return;
-    const path = btn.getAttribute('data-path');
-    if (!confirm(restoreConfirmText(path))) {
-      return;
-    }
-    document.getElementById('backupSelect').value = path;
-    document.getElementById('restoreForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
-  });
-  // Restore form submission
-  document.getElementById('restoreForm').addEventListener('submit', function(e) {
-    e.preventDefault();
-    const select = document.getElementById('backupSelect');
-    const path = select.value;
-    if (!path) {
-      alert('Please select a backup to restore.');
-      return;
-    }
-    const mode = getRestoreMode();
-    if (!confirm(restoreConfirmText(path))) {
-      return;
-    }
-
-    const payload = { path: path, mode: mode };
-    if (mode === 'merge') {
-      payload.policy = getMergePolicy();
-    }
-
-    postRestore(payload)
-    .then(data => {
-      if (data.ok) {
-        if (data.mode === 'merge') {
-          document.getElementById('restoreStatus').innerHTML = renderMergeReport(data.report || {}, false);
-        } else {
-          document.getElementById('restoreStatus').innerHTML =
-            '<div class="alert alert-success">Database restored successfully.<br>' +
-            'A pre-restore backup was created automatically.</div>';
-        }
-        loadBackups();
-        // Reset form
-        select.selectedIndex = 0;
-      } else {
-        document.getElementById('restoreStatus').innerHTML =
-          '<div class="alert alert-danger">Error: ' + (data.error || 'Unknown error') + '</div>';
-      }
-    })
-    .catch(err => {
-      document.getElementById('restoreStatus').innerHTML =
-        '<div class="alert alert-danger">Error: ' + err.message + '</div>';
-    });
-  });
-
-  updateModeUI();
+  updateCreateLabel();
+  updatePanel();
+  loadBackups();
 });
+
 </script>
 {% endblock %}
+

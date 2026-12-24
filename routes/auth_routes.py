@@ -4,10 +4,13 @@ Authentication and User Management Routes
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from flask import Blueprint, jsonify, redirect, render_template, request, url_for, flash
 from flask_login import current_user, login_required, login_user, logout_user
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from backup_restore import create_backup, list_backups, restore_backup
 from db import get_conn
 from models import User
 
@@ -391,3 +394,65 @@ def admin_delete_user(user_id: int):
         conn.commit()
 
     return jsonify({"ok": True, "message": "User deleted"})
+
+
+# ============================================================
+# Backup & Restore
+# ============================================================
+
+@auth_bp.route("/backup-restore")
+@login_required
+def backup_restore_page():
+    return render_template("backup_restore.html")
+
+
+@auth_bp.route("/backup_list", methods=["GET"])
+@login_required
+def backup_list():
+    try:
+        backups = [str(p) for p in list_backups()]
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+    return jsonify({"ok": True, "backups": backups})
+
+
+@auth_bp.route("/backup", methods=["GET", "POST"])
+@login_required
+def backup_create():
+    if not admin_required():
+        return jsonify({"ok": False, "error": "Access denied"}), 403
+
+    description = (request.form.get("description") or "").strip() or None
+    try:
+        backup_path = create_backup(description)
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+    return jsonify({"ok": True, "backup": backup_path.name, "path": str(backup_path)})
+
+
+@auth_bp.route("/restore", methods=["POST"])
+@login_required
+def backup_restore_submit():
+    if not admin_required():
+        return jsonify({"ok": False, "error": "Access denied"}), 403
+
+    payload = request.get_json(silent=True) or {}
+    raw_path = (payload.get("path") or request.form.get("path") or "").strip()
+    if not raw_path:
+        return jsonify({"ok": False, "error": "No backup selected"}), 400
+
+    # Only backups that live in the backups/ folder may be restored (no path traversal)
+    allowed = {p.resolve() for p in list_backups()}
+    target = Path(raw_path)
+    if not target.is_absolute():
+        target = Path(__file__).resolve().parent.parent / target
+    if target.resolve() not in allowed:
+        return jsonify({"ok": False, "error": "Invalid backup path"}), 400
+
+    try:
+        restore_backup(target)
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+    return jsonify({"ok": True, "message": "Database restored successfully"})

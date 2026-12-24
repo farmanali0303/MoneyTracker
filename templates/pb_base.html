@@ -22,6 +22,9 @@
         {% if current_user.is_global_admin %}
         <a href="/auth/admin/users" class="topbar-link {% if request.path.startswith('/auth/admin') %}active{% endif %}" data-page="/auth/admin/users"><i class="bi bi-gear"></i> Admin</a>
         {% endif %}
+        {% if current_user.is_global_admin %}
+        <a href="/auth/backup-restore" class="topbar-link {% if request.path == '/auth/backup-restore' %}active{% endif %}" data-page="/auth/backup-restore"><i class="bi bi-cloud-arrow-up me-1"></i> Backup</a>
+        {% endif %}
       </nav>
 
       <div class="topbar-actions">

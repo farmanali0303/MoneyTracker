@@ -1,7 +1,7 @@
 {% extends "pb_base.html" %}
 
 {% block content %}
-<div class="container" style="max-width: 700px;">
+<div style="max-width: 700px; margin: 0 auto;">
   <div class="card">
     <div class="card-header">
       <h3><i class="bi bi-cloud-arrow-up me-2"></i>Backup & Restore</h3>
@@ -71,6 +71,26 @@ document.addEventListener('DOMContentLoaded', function() {
       });
   });
 
+  // Parse the timestamp out of a backup filename: moneytracker_YYYYMMDD_HHMMSS[_desc].sqlite
+  function parseBackupDate(path) {
+    const m = path.match(/(\d{8})_(\d{6})/);
+    if (!m) return null;
+    const d = m[1], t = m[2];
+    return new Date(
+      parseInt(d.slice(0, 4), 10), parseInt(d.slice(4, 6), 10) - 1, parseInt(d.slice(6, 8), 10),
+      parseInt(t.slice(0, 2), 10), parseInt(t.slice(2, 4), 10), parseInt(t.slice(4, 6), 10)
+    );
+  }
+
+  function backupFilename(path) {
+    return path.split('\\').pop().split('/').pop();
+  }
+
+  function formatBackupDate(path) {
+    const date = parseBackupDate(path);
+    return date ? date.toLocaleString() : 'unknown date';
+  }
+
   // Load backups function
   function loadBackups() {
     fetch('/auth/backup_list', { method: 'GET' })
@@ -78,44 +98,55 @@ document.addEventListener('DOMContentLoaded', function() {
       .then(data => {
         const select = document.getElementById('backupSelect');
         const listDiv = document.getElementById('backupList');
-        
+        const restoreBtn = document.querySelector('#restoreForm button');
+        const backups = data.backups || [];
+
         // Populate restore dropdown
         select.innerHTML = '<option value="">-- Select a backup --</option>';
-        data.backups.forEach(function(backupPath) {
+        backups.forEach(function(backupPath) {
           const option = document.createElement('option');
           option.value = backupPath;
-          // Show just the filename (last part of path)
-          const filename = backupPath.split('\\\\').pop().split('/').pop();
-          option.text = filename + ' (' + new Date(parseInt(backupPath.match(/\\d{8}_\\d{6}/)[0], 36) * 1000) + ')';
+          option.text = backupFilename(backupPath) + ' (' + formatBackupDate(backupPath) + ')';
           select.appendChild(option);
         });
-        
-        // Enable restore if there are backups
-        const restoreBtn = document.querySelector('#restoreForm button');
-        if (data.backups.length > 0) {
-          select.disabled = false;
-          restoreBtn.disabled = false;
-        } else {
-          select.disabled = true;
-          restoreBtn.disabled = true;
-        }
-        
+
         // List backups nicely
-        listDiv.innerHTML = data.backups.map(function(b) {
-          const filename = b.split('\\\\').pop().split('/').pop();
-          const date = new Date(parseInt(b.match(/\\d{8}_\\d{6}/)[0], 36) * 1000);
-          return '<div class="d-flex align-items-center mb-2">' +
-            '<span class="text-muted small me-2">' + filename + '</span>' +
-            '<span class="text-muted small">' + date.toLocaleDateString() + '</span>' +
-            '<button class="btn btn-link text-danger btn-sm ms-3 restore-select" data-path="' + b + '">' + 'Restore' + '</button>' +
-            '</div>';
-        }).join('');
+        if (!data.ok) {
+          listDiv.innerHTML = '<div class="text-danger">Could not load backups: ' + (data.error || 'unknown error') + '</div>';
+        } else if (backups.length === 0) {
+          listDiv.innerHTML = '<span class="text-muted">No backups yet.</span>';
+        } else {
+          listDiv.innerHTML = backups.map(function(b) {
+            return '<div class="d-flex align-items-center mb-2">' +
+              '<span class="text-muted small me-2">' + backupFilename(b) + '</span>' +
+              '<span class="text-muted small">' + formatBackupDate(b) + '</span>' +
+              '<button type="button" class="btn btn-link text-danger btn-sm ms-3 restore-select" data-path="' + b + '">Restore</button>' +
+              '</div>';
+          }).join('');
+        }
+
+        // Enable restore controls only when there is something to restore
+        select.disabled = backups.length === 0;
+        restoreBtn.disabled = backups.length === 0;
       })
       .catch(err => {
         console.error('Error loading backups:', err);
+        document.getElementById('backupList').innerHTML =
+          '<div class="text-danger">Error loading backups: ' + err.message + '</div>';
       });
   }
 
+  // Clicking a "Restore" link in the list selects that backup and submits the form
+  document.getElementById('backupList').addEventListener('click', function(e) {
+    const btn = e.target.closest('.restore-select');
+    if (!btn) return;
+    const path = btn.getAttribute('data-path');
+    if (!confirm('Restore ' + backupFilename(path) + '?\n\nThis will replace the current database. A pre-restore backup is created first.')) {
+      return;
+    }
+    document.getElementById('backupSelect').value = path;
+    document.getElementById('restoreForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+  });
   // Restore form submission
   document.getElementById('restoreForm').addEventListener('submit', function(e) {
     e.preventDefault();

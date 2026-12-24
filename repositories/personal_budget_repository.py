@@ -41,6 +41,55 @@ def _rows_to_list(rows: list[sqlite3.Row]) -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
+# Transaction identity (duplicate detection)
+# ---------------------------------------------------------------------------
+
+def _fingerprint_datetime(dt, transaction_date=None, transaction_time=None) -> str:
+    """Return a timestamp string truncated to whole seconds for comparisons."""
+    if dt is not None:
+        s = str(dt).strip().replace(" ", "T")
+        if s:
+            return s[:19]
+    date_part = str(transaction_date).strip() if transaction_date is not None else ""
+    time_part = str(transaction_time).strip() if transaction_time is not None else ""
+    return f"{date_part}T{time_part[:8] or '00:00:00'}"
+
+
+def _fingerprint_money(value) -> float:
+    try:
+        return round(float(value), 2)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def transaction_fingerprint(tx: dict) -> tuple:
+    """
+    Stable identity for a bank transaction, independent of ids/statement.
+
+    Used to detect the same transaction arriving twice - e.g. from two
+    statement files whose date ranges overlap.  Rows with a bank-supplied
+    external_id are identified by that; everything else by timestamp (to the
+    second) plus name/type/amount/money_in/money_out.  User-editable fields
+    (category, notes, description, ...) are deliberately excluded so re-tagging
+    a transaction never makes it look new.
+    """
+    ext = tx.get("external_id")
+    if ext:
+        return ("ext", str(ext).strip())
+    return (
+        "fp",
+        _fingerprint_datetime(
+            tx.get("datetime"), tx.get("transaction_date"), tx.get("transaction_time")
+        ),
+        str(tx.get("name") or "").strip(),
+        str(tx.get("type") or "").strip(),
+        _fingerprint_money(tx.get("amount")),
+        _fingerprint_money(tx.get("money_in")),
+        _fingerprint_money(tx.get("money_out")),
+    )
+
+
+# ---------------------------------------------------------------------------
 # Schema initialisation
 # ---------------------------------------------------------------------------
 
@@ -485,7 +534,12 @@ def insert_bank_transactions(
 ) -> tuple[int, int]:
     """
     Insert a list of normalized bank transactions for a statement for a user.
-    Skips duplicate external_ids if they already exist for the bank.
+    Skips duplicates already stored for that user + bank:
+      - rows with an external_id (Monzo Transaction ID) match on it;
+      - rows without one (Amex/Lloyds PDFs) match on transaction_fingerprint()
+        - same datetime (to the second) + name + type + amount/money_in/out -
+        so statements with the same or partially overlapping date ranges do
+        not duplicate the transactions they share.
     Returns (inserted_count, skipped_duplicate_count).
     """
     if not transactions:
@@ -498,18 +552,40 @@ def insert_bank_transactions(
     ).fetchall()
     existing_ext_ids: set[str] = {r[0] for r in existing_rows if r[0]}
 
+    # Fingerprint counts of stored rows that have no external_id.  Kept as a
+    # multiset (fingerprint -> count) so identical purchases on the same day
+    # are still imported as many times as they occur.
+    fp_rows = conn.execute(
+        "SELECT datetime, transaction_date, transaction_time, name, type, amount, money_in, money_out "
+        "FROM pb_bank_transactions "
+        "WHERE bank_name = ? AND user_id = ? AND (external_id IS NULL OR external_id = '')",
+        (bank_name, user_id),
+    ).fetchall()
+    existing_fps: dict[tuple, int] = {}
+    for r in fp_rows:
+        fp = transaction_fingerprint({
+            "datetime": r[0], "transaction_date": r[1], "transaction_time": r[2],
+            "name": r[3], "type": r[4], "amount": r[5], "money_in": r[6], "money_out": r[7],
+        })
+        existing_fps[fp] = existing_fps.get(fp, 0) + 1
+
     now = _now_iso()
     to_insert: list[tuple] = []
     skipped = 0
 
     for tx in transactions:
         ext_id = tx.get("external_id")
-        if ext_id and ext_id in existing_ext_ids:
-            skipped += 1
-            continue
-
         if ext_id:
+            if ext_id in existing_ext_ids:
+                skipped += 1
+                continue
             existing_ext_ids.add(ext_id)
+        else:
+            fp = transaction_fingerprint(tx)
+            if existing_fps.get(fp, 0) > 0:
+                existing_fps[fp] -= 1
+                skipped += 1
+                continue
 
         raw_data_json = (
             json.dumps(tx.get("raw_data", {}), ensure_ascii=False)
@@ -556,7 +632,7 @@ def insert_bank_transactions(
                  money_in, money_out,
                  notes, address, receipt, description, category_split,
                  raw_data, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             to_insert,
         )

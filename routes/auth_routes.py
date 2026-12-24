@@ -10,7 +10,7 @@ from flask import Blueprint, jsonify, redirect, render_template, request, url_fo
 from flask_login import current_user, login_required, login_user, logout_user
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from backup_restore import create_backup, list_backups, restore_backup
+from backup_restore import create_backup, list_backups, merge_backup, restore_backup
 from db import get_conn
 from models import User
 
@@ -442,6 +442,19 @@ def backup_restore_submit():
     if not raw_path:
         return jsonify({"ok": False, "error": "No backup selected"}), 400
 
+    mode = (payload.get("mode") or request.form.get("mode") or "replace").strip().lower()
+    if mode not in ("replace", "merge"):
+        return jsonify({"ok": False, "error": "Invalid restore mode"}), 400
+
+    policy = (payload.get("policy") or request.form.get("policy") or "current").strip().lower()
+    if policy not in ("current", "backup"):
+        return jsonify({"ok": False, "error": "Invalid merge policy"}), 400
+
+    dry_run_raw = payload.get("dry_run")
+    if dry_run_raw is None:
+        dry_run_raw = request.form.get("dry_run")
+    dry_run = str(dry_run_raw or "").strip().lower() in ("1", "true", "yes")
+
     # Only backups that live in the backups/ folder may be restored (no path traversal)
     allowed = {p.resolve() for p in list_backups()}
     target = Path(raw_path)
@@ -450,9 +463,42 @@ def backup_restore_submit():
     if target.resolve() not in allowed:
         return jsonify({"ok": False, "error": "Invalid backup path"}), 400
 
+    if mode == "replace":
+        try:
+            restore_backup(target)
+        except Exception as e:
+            return jsonify({"ok": False, "error": str(e)}), 500
+        return jsonify({"ok": True, "mode": "replace", "message": "Database restored successfully"})
+
+    # Merge mode: fold the backup into the live database without wiping it.
+    # dry_run=True previews the merge inside a rolled-back transaction.
     try:
-        restore_backup(target)
+        report = merge_backup(
+            target,
+            policy=policy,
+            dry_run=dry_run,
+            default_user_id=getattr(current_user, "id", None),
+        )
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
 
-    return jsonify({"ok": True, "message": "Database restored successfully"})
+    totals = report.get("totals", {})
+    if dry_run:
+        message = (
+            f"Preview only: {totals.get('added', 0)} row(s) would be added, "
+            f"{totals.get('updated', 0)} updated, {totals.get('conflicts', 0)} conflict(s)."
+        )
+    else:
+        message = (
+            f"Merge complete: {totals.get('added', 0)} row(s) added, "
+            f"{totals.get('updated', 0)} updated, {totals.get('conflicts', 0)} conflict(s)."
+        )
+
+    return jsonify({
+        "ok": True,
+        "mode": "merge",
+        "dry_run": dry_run,
+        "policy": policy,
+        "message": message,
+        "report": report,
+    })

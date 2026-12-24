@@ -21,8 +21,8 @@
       <hr>
 
       <h4>Restore from Backup</h4>
-      <p>Select a backup to restore. This will replace the current database.<br>
-      <small class="text-danger">A pre-restore backup will be created automatically.</small></p>
+      <p>Select a backup, then choose how it should be applied.<br>
+      <small class="text-danger">A safety backup of the current database is created automatically first.</small></p>
 
       <form id="restoreForm">
         <div class="mb-3">
@@ -31,8 +31,38 @@
             <option value="">-- Select a backup --</option>
           </select>
         </div>
-        <button type="submit" class="btn btn-danger w-100" disabled>
-          <i class="bi bi-arrow-down-circle me-2"></i> Restore Selected
+
+        <div class="mb-3">
+          <label class="form-label">Restore mode</label>
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="restoreMode" id="modeReplace" value="replace" checked>
+            <label class="form-check-label" for="modeReplace">
+              <strong>Replace</strong> &mdash; wipe the current database and use the backup as-is.
+            </label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="restoreMode" id="modeMerge" value="merge">
+            <label class="form-check-label" for="modeMerge">
+              <strong>Merge</strong> &mdash; keep current data and add only what's missing. Transactions are
+              de-duplicated (bank ID, or timestamp-to-the-second + details) even across statements whose date ranges overlap.
+            </label>
+          </div>
+        </div>
+
+        <div id="mergeOptions" class="mb-3 border rounded p-3 bg-light d-none">
+          <label for="mergePolicy" class="form-label">When a record exists in both databases</label>
+          <select id="mergePolicy" class="form-select">
+            <option value="current">Keep my current values (differences reported as conflicts)</option>
+            <option value="backup">Overwrite with the backup's values</option>
+          </select>
+          <div class="form-text">Existing user accounts are never overwritten by a merge &mdash; passwords and roles stay as they are.</div>
+          <button type="button" id="btnPreviewMerge" class="btn btn-outline-secondary mt-3 w-100" disabled>
+            <i class="bi bi-search me-2"></i> Preview Merge
+          </button>
+        </div>
+
+        <button type="submit" id="btnRestore" class="btn btn-danger w-100" disabled>
+          <i class="bi bi-arrow-down-circle me-2"></i> <span id="restoreBtnLabel">Replace Database</span>
         </button>
       </form>
 
@@ -98,7 +128,8 @@ document.addEventListener('DOMContentLoaded', function() {
       .then(data => {
         const select = document.getElementById('backupSelect');
         const listDiv = document.getElementById('backupList');
-        const restoreBtn = document.querySelector('#restoreForm button');
+        const restoreBtn = document.getElementById('btnRestore');
+        const previewBtn = document.getElementById('btnPreviewMerge');
         const backups = data.backups || [];
 
         // Populate restore dropdown
@@ -128,6 +159,7 @@ document.addEventListener('DOMContentLoaded', function() {
         // Enable restore controls only when there is something to restore
         select.disabled = backups.length === 0;
         restoreBtn.disabled = backups.length === 0;
+        previewBtn.disabled = backups.length === 0;
       })
       .catch(err => {
         console.error('Error loading backups:', err);
@@ -136,12 +168,124 @@ document.addEventListener('DOMContentLoaded', function() {
       });
   }
 
+  // Restore mode helpers: "replace" wipes the DB, "merge" folds backup rows in
+  function getRestoreMode() {
+    const checked = document.querySelector('input[name="restoreMode"]:checked');
+    return checked ? checked.value : 'replace';
+  }
+
+  function getMergePolicy() {
+    return document.getElementById('mergePolicy').value || 'current';
+  }
+
+  function updateModeUI() {
+    const mode = getRestoreMode();
+    document.getElementById('mergeOptions').classList.toggle('d-none', mode !== 'merge');
+    document.getElementById('restoreBtnLabel').textContent =
+      mode === 'merge' ? 'Merge Selected' : 'Replace Database';
+  }
+
+  document.querySelectorAll('input[name="restoreMode"]').forEach(function(radio) {
+    radio.addEventListener('change', updateModeUI);
+  });
+
+  const TABLE_LABELS = {
+    users: 'Users',
+    pb_templates: 'Templates',
+    pb_starting_balances: 'Starting balances',
+    pb_monthly_entries: 'Monthly entries',
+    pb_bank_statements: 'Bank statements',
+    pb_bank_transactions: 'Bank transactions'
+  };
+
+  // Render the per-table added/updated/skipped/conflicts report from a merge
+  function renderMergeReport(report, dryRun) {
+    const tables = report.tables || {};
+    const totals = report.totals || {};
+    const rows = Object.keys(tables).map(function(name) {
+      const c = tables[name] || {};
+      return '<tr><td>' + (TABLE_LABELS[name] || name) + '</td>' +
+        '<td class="text-end">' + (c.added || 0) + '</td>' +
+        '<td class="text-end">' + (c.updated || 0) + '</td>' +
+        '<td class="text-end">' + (c.skipped || 0) + '</td>' +
+        '<td class="text-end">' + (c.conflicts || 0) + '</td></tr>';
+    }).join('');
+
+    let html = '<div class="alert alert-' + (dryRun ? 'info' : 'success') + '">' +
+      '<strong>' + (dryRun ? 'Merge preview (nothing was changed)' : 'Merge completed') + '</strong>' +
+      '<div class="table-responsive"><table class="table table-sm mt-2 mb-0">' +
+      '<thead><tr><th>Table</th><th class="text-end">Added</th><th class="text-end">Updated</th>' +
+      '<th class="text-end">Skipped</th><th class="text-end">Conflicts</th></tr></thead>' +
+      '<tbody>' + rows + '</tbody>' +
+      '<tfoot><tr class="fw-bold"><td>Total</td>' +
+      '<td class="text-end">' + (totals.added || 0) + '</td>' +
+      '<td class="text-end">' + (totals.updated || 0) + '</td>' +
+      '<td class="text-end">' + (totals.skipped || 0) + '</td>' +
+      '<td class="text-end">' + (totals.conflicts || 0) + '</td>' +
+      '</tr></tfoot></table></div>';
+
+    if (!dryRun && report.pre_merge_backup) {
+      html += '<div class="small mt-2">Pre-merge backup: ' + backupFilename(report.pre_merge_backup) + '</div>';
+    }
+    if (report.notes && report.notes.length) {
+      html += '<div class="small mt-2">' +
+        report.notes.map(function(n) { return '<div>&bull; ' + n + '</div>'; }).join('') +
+        '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function postRestore(payload) {
+    return fetch('/auth/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(response => response.json());
+  }
+
+  function restoreConfirmText(path) {
+    const name = backupFilename(path);
+    if (getRestoreMode() === 'merge') {
+      const policyText = getMergePolicy() === 'backup'
+        ? 'Records that exist in both databases will be OVERWRITTEN with the backup values.'
+        : 'Records that exist in both databases keep your current values.';
+      return 'Merge ' + name + ' into the current database?\n\n' + policyText +
+        '\nA pre-merge backup of the current database is created first.';
+    }
+    return 'Replace the current database with ' + name + '?\n\n' +
+      'This wipes all current data. A pre-restore backup is created first.';
+  }
+
+  // Preview button: runs the merge in a rolled-back transaction and shows the diff
+  document.getElementById('btnPreviewMerge').addEventListener('click', function() {
+    const select = document.getElementById('backupSelect');
+    const path = select.value;
+    if (!path) {
+      alert('Please select a backup to preview.');
+      return;
+    }
+    postRestore({ path: path, mode: 'merge', policy: getMergePolicy(), dry_run: true })
+      .then(data => {
+        if (data.ok) {
+          document.getElementById('restoreStatus').innerHTML = renderMergeReport(data.report || {}, true);
+        } else {
+          document.getElementById('restoreStatus').innerHTML =
+            '<div class="alert alert-danger">Error: ' + (data.error || 'Unknown error') + '</div>';
+        }
+      })
+      .catch(err => {
+        document.getElementById('restoreStatus').innerHTML =
+          '<div class="alert alert-danger">Error: ' + err.message + '</div>';
+      });
+  });
+
   // Clicking a "Restore" link in the list selects that backup and submits the form
   document.getElementById('backupList').addEventListener('click', function(e) {
     const btn = e.target.closest('.restore-select');
     if (!btn) return;
     const path = btn.getAttribute('data-path');
-    if (!confirm('Restore ' + backupFilename(path) + '?\n\nThis will replace the current database. A pre-restore backup is created first.')) {
+    if (!confirm(restoreConfirmText(path))) {
       return;
     }
     document.getElementById('backupSelect').value = path;
@@ -156,18 +300,26 @@ document.addEventListener('DOMContentLoaded', function() {
       alert('Please select a backup to restore.');
       return;
     }
-    
-    fetch('/auth/restore', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: path })
-    })
-    .then(response => response.json())
+    const mode = getRestoreMode();
+    if (!confirm(restoreConfirmText(path))) {
+      return;
+    }
+
+    const payload = { path: path, mode: mode };
+    if (mode === 'merge') {
+      payload.policy = getMergePolicy();
+    }
+
+    postRestore(payload)
     .then(data => {
       if (data.ok) {
-        document.getElementById('restoreStatus').innerHTML =
-          '<div class="alert alert-success">Database restored successfully.<br>' +
-          'A pre-restore backup was created automatically.</div>';
+        if (data.mode === 'merge') {
+          document.getElementById('restoreStatus').innerHTML = renderMergeReport(data.report || {}, false);
+        } else {
+          document.getElementById('restoreStatus').innerHTML =
+            '<div class="alert alert-success">Database restored successfully.<br>' +
+            'A pre-restore backup was created automatically.</div>';
+        }
         loadBackups();
         // Reset form
         select.selectedIndex = 0;
@@ -181,6 +333,8 @@ document.addEventListener('DOMContentLoaded', function() {
         '<div class="alert alert-danger">Error: ' + err.message + '</div>';
     });
   });
+
+  updateModeUI();
 });
 </script>
 {% endblock %}

@@ -18,6 +18,7 @@
         <a href="/pb/dashboard" class="topbar-link {% if request.path == '/pb/dashboard' %}active{% endif %}" data-page="/pb/dashboard"><i class="bi bi-speedometer2"></i> Dashboard</a>
         <a href="/pb/statements" class="topbar-link {% if request.path == '/pb/statements' %}active{% endif %}" data-page="/pb/statements"><i class="bi bi-file-earmark-text"></i> Statements</a>
         <a href="/pb/templates" class="topbar-link {% if request.path == '/pb/templates' %}active{% endif %}" data-page="/pb/templates"><i class="bi bi-list-task"></i> Templates</a>
+        <a href="/pb/help" class="topbar-link {% if request.path == '/pb/help' %}active{% endif %}" data-page="/pb/help"><i class="bi bi-question-circle"></i> Help</a>
         <a href="/auth/profile" class="topbar-link {% if request.path == '/auth/profile' %}active{% endif %}" data-page="/auth/profile"><i class="bi bi-person"></i> Profile</a>
         {% if current_user.is_global_admin %}
         <a href="/auth/admin/users" class="topbar-link {% if request.path.startswith('/auth/admin') %}active{% endif %}" data-page="/auth/admin/users"><i class="bi bi-gear"></i> Admin</a>

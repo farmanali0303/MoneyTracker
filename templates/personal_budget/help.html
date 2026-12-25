@@ -1,0 +1,629 @@
+{% extends "pb_base.html" %}
+
+{% block title %}Help &amp; User Guide{% endblock %}
+
+{% block content %}
+<div class="pb-wrapper">
+
+  <!-- Page Header -->
+  <div class="pb-page-header">
+    <div>
+      <h1><i class="bi bi-question-circle me-2"></i>Help &amp; User Guide</h1>
+      <p class="muted" style="margin: 4px 0 0 0;">
+        Everything you need to track monthly cashflow, manage recurring templates and import bank statements.
+      </p>
+    </div>
+    <div class="pb-header-nav">
+      <a href="/pb/dashboard" class="btn btn-secondary">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px; margin-right:6px;"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+        Monthly View
+      </a>
+      <a href="/pb/templates-page" class="btn btn-secondary">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px; margin-right:6px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+        Recurring Templates
+      </a>
+      <a href="/pb/statements" class="btn btn-secondary">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px; margin-right:6px;"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>
+        Bank Statements
+      </a>
+      <a href="/pb/help" class="btn btn-primary active">
+        <i class="bi bi-question-circle"></i> Help
+      </a>
+    </div>
+  </div>
+
+  <div class="help-layout">
+
+    <!-- Table of Contents -->
+    <aside class="card help-toc">
+      <div class="card-header">
+        <h3><i class="bi bi-list-ul me-1"></i> On this page</h3>
+      </div>
+      <nav class="help-toc-nav" id="helpToc">
+        <a href="#getting-started">Getting Started</a>
+        <a href="#authentication">Authentication</a>
+        <a href="#personal-budget">Personal Budget Module</a>
+        <a href="#bank-statements">Bank Statements</a>
+        <a href="#templates">Templates</a>
+        <a href="#monthly-budget">Monthly Budget</a>
+        <a href="#settings">Settings &amp; Admin</a>
+        <a href="#troubleshooting">Troubleshooting</a>
+      </nav>
+    </aside>
+
+    <div class="help-content">
+
+      <!-- Getting Started -->
+      <section class="card help-section" id="getting-started">
+        <div class="card-header">
+          <h2><i class="bi bi-rocket-takeoff"></i> Getting Started</h2>
+        </div>
+        <div class="card-body help-section-body">
+          <div class="help-steps">
+            <div class="help-step">
+              <span class="help-step-num">1</span>
+              <div>
+                <div class="help-step-title">Start the application</div>
+                <div class="help-step-desc">Run <code>python app.py</code>, then open <code>http://127.0.0.1:5000</code> in your browser.</div>
+              </div>
+            </div>
+            <div class="help-step">
+              <span class="help-step-num">2</span>
+              <div>
+                <div class="help-step-title">Sign in</div>
+                <div class="help-step-desc">Default credentials are <code>admin</code> / <code>admin123</code>. Sessions are remembered for 30 days.</div>
+              </div>
+            </div>
+            <div class="help-step">
+              <span class="help-step-num">3</span>
+              <div>
+                <div class="help-step-title">Secure your account</div>
+                <div class="help-step-desc">Change the default password right away on the <a href="/auth/profile">Profile</a> page.</div>
+              </div>
+            </div>
+            <div class="help-step">
+              <span class="help-step-num">4</span>
+              <div>
+                <div class="help-step-title">Create recurring templates</div>
+                <div class="help-step-desc">Add your regular IN / OUT items on the <a href="/pb/templates-page">Templates</a> page, then populate any month in one click.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Authentication -->
+      <section class="card help-section" id="authentication">
+        <div class="card-header">
+          <h2><i class="bi bi-shield-lock"></i> Authentication</h2>
+        </div>
+        <div class="card-body help-section-body">
+          <p><strong>Login</strong> (<code>/login</code>) &mdash; secure access to your financial data using persistent server-side session tokens (30-day expiry). Passwords are hashed with werkzeug.</p>
+          <p><strong>Logout</strong> (<code>/logout</code>) &mdash; clears your session and returns you to the login page, protecting your data if the browser is left open.</p>
+          <p><strong>Profile</strong> (<code>/auth/profile</code>) &mdash; update your password and email address at any time.</p>
+        </div>
+      </section>
+
+
+      <!-- Personal Budget Module -->
+      <section class="card help-section" id="personal-budget">
+        <div class="card-header">
+          <h2><i class="bi bi-wallet2"></i> Personal Budget Module</h2>
+        </div>
+        <div class="card-body help-section-body">
+          <div class="help-feature-grid">
+            <div class="help-feature">
+              <h3><i class="bi bi-speedometer2"></i> Dashboard (Monthly View)</h3>
+              <p>Main overview of the selected month: summary cards, month navigation, quick actions and the full list of budget entries.</p>
+            </div>
+            <div class="help-feature">
+              <h3><i class="bi bi-list-task"></i> Recurring Templates</h3>
+              <p>Create IN (income) or OUT (expense) templates with default amounts, day-of-month scheduling and categories. Templates drive automatic month population.</p>
+            </div>
+            <div class="help-feature">
+              <h3><i class="bi bi-magic"></i> Populate from Templates</h3>
+              <p>Auto-create budget entries from your active templates for the selected month. Idempotent &mdash; safe to run multiple times; only adds entries not yet present for that month.</p>
+            </div>
+            <div class="help-feature">
+              <h3><i class="bi bi-files"></i> Copy Month</h3>
+              <p>Copy all entries from the previous month into the current one. Preserves estimated amounts and categories, resets status to EXPECTED, and skips entries that already exist.</p>
+            </div>
+            <div class="help-feature">
+              <h3><i class="bi bi-upload"></i> Bank Statement Import</h3>
+              <p>Upload statements directly from the Bank Statements page:</p>
+              <ul>
+                <li><strong>Monzo CSV</strong> &mdash; standard current account exports</li>
+                <li><strong>Monzo Flex CSV</strong> &mdash; credit/liability exports (inverted money-in/out logic)</li>
+                <li><strong>Amex PDF</strong> &mdash; American Express statement PDFs</li>
+                <li><strong>Lloyds Bank PDF</strong> &mdash; Lloyds Bank statement PDFs</li>
+              </ul>
+            </div>
+            <div class="help-feature">
+              <h3><i class="bi bi-check2-square"></i> Monthly Entries</h3>
+              <p>View and manage individual budget entries for a month. Mark entries as SETTLED once the transaction occurs, or revert SETTLED entries back to EXPECTED.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bank Statements -->
+      <section class="card help-section" id="bank-statements">
+        <div class="card-header">
+          <h2><i class="bi bi-bank"></i> Bank Statements</h2>
+        </div>
+        <div class="card-body help-section-body">
+          <p>Open <a href="/pb/statements">Bank Statements</a> to upload statement files, review imported statements and explore cashflow analytics.</p>
+          <ul>
+            <li>Each statement shows its metadata: bank name, date range and transaction count.</li>
+            <li>Click a statement to view its transactions, including date, merchant, amount, category, notes and receipt attachments.</li>
+            <li>Filter and search transactions, and inspect the category breakdown and monthly analytics cards.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- Templates -->
+      <section class="card help-section" id="templates">
+        <div class="card-header">
+          <h2><i class="bi bi-list-task"></i> Templates</h2>
+        </div>
+        <div class="card-body help-section-body">
+          <p>There are two types of templates:</p>
+          <ul>
+            <li><span class="badge badge-in">IN</span> &nbsp;Income entries (e.g. &ldquo;Salary&rdquo;, &ldquo;Freelance payment&rdquo;, &ldquo;Tax refund&rdquo;)</li>
+            <li><span class="badge badge-out">OUT</span> &nbsp;Expense entries (e.g. &ldquo;Rent&rdquo;, &ldquo;Groceries&rdquo;, &ldquo;Utilities&rdquo;)</li>
+          </ul>
+          <p>Key template fields: <code>title</code>, <code>type</code> (IN/OUT), <code>default_amount</code>, <code>default_day_of_month</code> (1&ndash;31), <code>category</code> and <code>is_active</code> status.</p>
+          <div class="notice notice-info">
+            <strong>Best practices:</strong> be specific with titles, set day-of-month for recurring expenses, use consistent categories, keep only active templates and review them monthly.
+          </div>
+        </div>
+      </section>
+
+
+      <!-- Monthly Budget -->
+      <section class="card help-section" id="monthly-budget">
+        <div class="card-header">
+          <h2><i class="bi bi-graph-up-arrow"></i> Monthly Budget</h2>
+        </div>
+        <div class="card-body help-section-body">
+          <p>The monthly view provides a full overview with summary metrics:</p>
+          <div class="table-wrap">
+            <table class="table help-table">
+              <thead>
+                <tr>
+                  <th>Metric</th>
+                  <th>What it means</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>total_in</code></td>
+                  <td>Sum of all estimated IN entries</td>
+                </tr>
+                <tr>
+                  <td><code>total_out</code></td>
+                  <td>Sum of all estimated OUT entries</td>
+                </tr>
+                <tr>
+                  <td><code>net_estimated</code></td>
+                  <td><code>total_in</code> &minus; <code>total_out</code></td>
+                </tr>
+                <tr>
+                  <td><code>settled_in</code> / <code>settled_out</code></td>
+                  <td>Sum of actual amounts for SETTLED entries</td>
+                </tr>
+                <tr>
+                  <td><code>expected_in</code> / <code>expected_out</code></td>
+                  <td>ESTIMATED entries still pending</td>
+                </tr>
+                <tr>
+                  <td><code>projected_net</code></td>
+                  <td>Starting amount + settled in &minus; settled out (cash flow projection)</td>
+                </tr>
+                <tr>
+                  <td><code>full_projected_net</code></td>
+                  <td>Starting amount + total in &minus; total out (if all estimates became actual)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="help-legend">
+            <span class="muted">Entry statuses:</span>
+            <span class="badge badge-expected">EXPECTED</span>
+            <span class="muted">planned, no actual amount yet</span>
+            <span class="muted">&bull;</span>
+            <span class="badge badge-settled">SETTLED</span>
+            <span class="muted">transaction occurred, actual amount recorded</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Settings & Admin -->
+      <section class="card help-section" id="settings">
+        <div class="card-header">
+          <h2><i class="bi bi-gear"></i> Settings &amp; Admin</h2>
+        </div>
+        <div class="card-body help-section-body">
+          <p>Application settings include <code>SECRET_KEY</code>, admin credentials (default <code>admin</code> / <code>admin123</code>) and the database path (<code>moneytracker.sqlite</code>).</p>
+          <p><strong>Backup &amp; Restore (Admin only)</strong> &mdash; generate timestamped database backups, then restore with <em>clean</em> (replace) or <em>merge</em> mode (overlap-aware statement folding with transaction fingerprint dedupe).</p>
+          <p><strong>User management (Admin only)</strong> &mdash; create, disable and manage user accounts from the Admin page.</p>
+          <p><strong>Database maintenance tools:</strong> <code>python fix_db.py</code> (reset), <code>python _rebuild_db.py</code> (rebuild from seed) and <code>python diagnose.py</code> (health check).</p>
+        </div>
+      </section>
+
+
+      <!-- Troubleshooting -->
+      <section class="card help-section" id="troubleshooting">
+        <div class="card-header">
+          <h2><i class="bi bi-life-preserver"></i> Troubleshooting</h2>
+        </div>
+        <div class="card-body help-section-body">
+          <p>Common issues and solutions:</p>
+          <div class="table-wrap">
+            <table class="table help-table">
+              <thead>
+                <tr>
+                  <th>Issue</th>
+                  <th>Solution</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Can't login</strong></td>
+                  <td>Use <code>admin</code> / <code>admin123</code>, or reset the password</td>
+                </tr>
+                <tr>
+                  <td><strong>Page not found (404)</strong></td>
+                  <td>Check the URL and make sure you are signed in</td>
+                </tr>
+                <tr>
+                  <td><strong>Database locked</strong></td>
+                  <td>Close other browser tabs and wait a moment</td>
+                </tr>
+                <tr>
+                  <td><strong>Import fails</strong></td>
+                  <td>Ensure the CSV/PDF matches a supported bank format</td>
+                </tr>
+                <tr>
+                  <td><strong>Month won't populate</strong></td>
+                  <td>Create templates first, then run <em>Populate from Templates</em></td>
+                </tr>
+                <tr>
+                  <td><strong>Entries duplicating</strong></td>
+                  <td>Use month copy, which skips entries that already exist</td>
+                </tr>
+                <tr>
+                  <td><strong>Backup/restore fails</strong></td>
+                  <td>Ensure write access to the <code>backups/</code> folder</td>
+                </tr>
+                <tr>
+                  <td><strong>Slow performance</strong></td>
+                  <td>Consider archiving old months and reviewing indexes</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 class="help-subhead"><i class="bi bi-exclamation-triangle me-1"></i> Error messages explained</h3>
+          <div class="table-wrap">
+            <table class="table help-table">
+              <thead>
+                <tr>
+                  <th>Message</th>
+                  <th>Meaning</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>Invalid month format 'XXX' — expected YYYY-MM</code></td>
+                  <td>Month must be formatted <code>YYYY-MM</code> (e.g. <code>2024-01</code>)</td>
+                </tr>
+                <tr>
+                  <td><code>Template not found</code></td>
+                  <td>Trying to edit or delete a non-existent template</td>
+                </tr>
+                <tr>
+                  <td><code>Entry not found</code></td>
+                  <td>Trying to modify a non-existent entry</td>
+                </tr>
+                <tr>
+                  <td><code>actual_amount must be a number</code></td>
+                  <td>Invalid amount format in the settle form</td>
+                </tr>
+                <tr>
+                  <td><code>Status must be 'EXPECTED' or 'SETTLED'</code></td>
+                  <td>Invalid status value submitted</td>
+                </tr>
+                <tr>
+                  <td><code>CSV file is empty or missing headers</code></td>
+                  <td>The uploaded file has no readable headers</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+    </div><!-- /.help-content -->
+  </div><!-- /.help-layout -->
+</div><!-- /.pb-wrapper -->
+
+
+<!-- Inline Styles for Help Page -->
+<style>
+  .pb-wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  /* Layout: sticky table of contents + content */
+  .help-layout {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .help-toc {
+    position: sticky;
+    top: 76px;
+  }
+  .help-toc .card-header h3 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--muted);
+  }
+  .help-toc-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px;
+  }
+  .help-toc-nav a {
+    display: flex;
+    align-items: center;
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border-left: 3px solid transparent;
+    transition: color 0.15s ease, background 0.15s ease;
+  }
+  .help-toc-nav a:hover {
+    color: var(--fg);
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .help-toc-nav a.active {
+    color: var(--accent);
+    background: rgba(99, 102, 241, 0.15);
+    border-left-color: var(--accent);
+  }
+
+  .help-content {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+  .help-section {
+    scroll-margin-top: 76px;
+  }
+  .help-section .card-header h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1.05rem;
+    margin: 0;
+  }
+  .help-section .card-header h2 i {
+    color: var(--accent);
+    font-size: 1rem;
+  }
+  .help-section-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .help-section-body p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.65;
+  }
+  .help-section-body a {
+    color: var(--accent);
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .help-section-body a:hover {
+    text-decoration: underline;
+  }
+  .help-section-body ul,
+  .help-section-body ol {
+    margin: 0;
+    padding-left: 20px;
+    font-size: 14px;
+    line-height: 1.7;
+  }
+  .help-section-body li { margin: 2px 0; }
+  .help-section-body code {
+    background: var(--input-bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1px 6px;
+    font-size: 12.5px;
+    color: #a5b4fc;
+    white-space: nowrap;
+  }
+  .help-subhead {
+    display: flex;
+    align-items: center;
+    font-size: 14px;
+    margin-top: 6px;
+  }
+  .help-subhead i { color: var(--warning); }
+
+  /* Numbered steps */
+  .help-steps { display: grid; gap: 12px; }
+  .help-step { display: flex; gap: 12px; align-items: flex-start; }
+  .help-step-num {
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    background: rgba(99, 102, 241, 0.15);
+    border: 1px solid rgba(99, 102, 241, 0.4);
+    color: #a5b4fc;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .help-step-title { font-size: 14px; font-weight: 600; }
+  .help-step-desc { font-size: 13px; color: var(--muted); line-height: 1.55; }
+
+  /* Feature cards */
+  .help-feature-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+  }
+  .help-feature {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px 16px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--input-bg);
+  }
+  .help-feature h3 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    margin: 0;
+  }
+  .help-feature h3 i { color: var(--accent); }
+  .help-feature p {
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+  .help-feature ul {
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.6;
+    padding-left: 18px;
+  }
+
+
+  /* Badges (mirrors dashboard) */
+  .badge-in {
+    background: rgba(34, 197, 94, 0.15);
+    color: #4ade80;
+    border: 1px solid rgba(34, 197, 94, 0.3);
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 6px;
+    font-size: 11px;
+  }
+  .badge-out {
+    background: rgba(239, 68, 68, 0.15);
+    color: #f87171;
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 6px;
+    font-size: 11px;
+  }
+  .badge-settled {
+    background: rgba(34, 197, 94, 0.18);
+    color: #22c55e;
+    border: 1px solid rgba(34, 197, 94, 0.4);
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    letter-spacing: 0.3px;
+  }
+  .badge-expected {
+    background: rgba(234, 179, 8, 0.18);
+    color: #facc15;
+    border: 1px solid rgba(234, 179, 8, 0.4);
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    letter-spacing: 0.3px;
+  }
+
+  /* Tables */
+  .help-table td { font-size: 13px; vertical-align: top; }
+  .help-table code { white-space: normal; word-break: break-word; }
+  .help-legend {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 13px;
+  }
+
+  @media (max-width: 900px) {
+    .help-layout { grid-template-columns: 1fr; }
+    .help-toc { position: static; }
+    .help-toc-nav { flex-direction: row; flex-wrap: wrap; }
+    .help-toc-nav a {
+      border-left: none;
+      border: 1px solid var(--border);
+    }
+    .help-toc-nav a.active { border-color: var(--accent); }
+  }
+</style>
+
+
+<!-- Highlight the active table-of-contents entry while scrolling -->
+<script>
+  (function () {
+    const tocLinks = Array.from(document.querySelectorAll('#helpToc a'));
+    const sections = tocLinks
+      .map(a => document.querySelector(a.getAttribute('href')))
+      .filter(Boolean);
+
+    if (!sections.length) return;
+
+    function setActive(id) {
+      tocLinks.forEach(a => {
+        a.classList.toggle('active', a.getAttribute('href') === '#' + id);
+      });
+    }
+
+    // Smooth-scroll without jumping the page
+    tocLinks.forEach(a => {
+      a.addEventListener('click', function (e) {
+        const target = document.querySelector(this.getAttribute('href'));
+        if (!target) return;
+        e.preventDefault();
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setActive(this.getAttribute('href').slice(1));
+      });
+    });
+
+    function updateActive() {
+      const offset = 100;
+      let current = sections[0];
+      for (const s of sections) {
+        if (s.getBoundingClientRect().top - offset <= 0) current = s;
+      }
+      setActive(current.id);
+    }
+
+    window.addEventListener('scroll', updateActive, { passive: true });
+    updateActive();
+  })();
+</script>
+{% endblock %}
+

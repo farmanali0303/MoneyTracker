@@ -178,6 +178,11 @@ def statements_page():
 def settings():
     return redirect(url_for("personal_budget.dashboard"))
 
+@personal_budget_bp.route("/help", methods=["GET"], endpoint="help_page")
+@login_required
+def help_page():
+    return render_template("personal_budget/help.html", title="Help & User Guide")
+
 
 # ===========================================================================
 # Templates
